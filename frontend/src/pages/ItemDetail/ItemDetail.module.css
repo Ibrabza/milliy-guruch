@@ -1,0 +1,21 @@
+.typeTag {
+    display: inline-flex;
+}
+
+.stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin: 16px 0 36px;
+}
+
+@media (max-width: 900px) {
+    .stats {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+.empty {
+    color: var(--color-text-muted);
+    font-size: 14px;
+}

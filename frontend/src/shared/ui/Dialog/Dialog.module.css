@@ -1,0 +1,42 @@
+.backdrop {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: var(--backdrop);
+    z-index: 50;
+}
+
+.dialog {
+    width: min(420px, 90vw);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 28px;
+    border-radius: var(--radius-2xl);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-dialog);
+}
+
+/* The two single-field dialogs — add type, edit threshold — read better narrow. */
+.narrow {
+    width: min(360px, 90vw);
+}
+
+.title {
+    font-size: 19px;
+    font-weight: 800;
+}
+
+.body {
+    font-size: 13.5px;
+    color: var(--color-text-muted);
+}
+
+.actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}

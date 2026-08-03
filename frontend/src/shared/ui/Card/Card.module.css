@@ -1,0 +1,16 @@
+/* The surface everything sits on: white, hairline-bordered, softly rounded.
+   This replaces the old blueprint frame — the redesign drops the drafting-sheet
+   look and its four "+" registration marks entirely. */
+
+.card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+}
+
+/* Forms are the one place with a larger radius, matching their heavier padding. */
+.form {
+    border-radius: var(--radius-xl);
+    display: flex;
+    flex-direction: column;
+}

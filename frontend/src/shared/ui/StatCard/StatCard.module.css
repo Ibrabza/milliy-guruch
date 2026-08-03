@@ -1,0 +1,32 @@
+.card {
+    padding: 18px;
+}
+
+.kicker {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-text-subtle);
+    margin-bottom: 8px;
+}
+
+.value {
+    font-size: 23px;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+/* Sale summaries put three of these in a row, where a slightly smaller figure
+   keeps the longest sum on one line. */
+.compact {
+    font-size: 20px;
+}
+
+.loan {
+    color: var(--color-danger);
+}
+
+.paid {
+    color: var(--color-success);
+}

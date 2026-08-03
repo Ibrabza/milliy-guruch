@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  body{margin:0}
+  a{color:#5b46e0;text-decoration:none}
+  a:hover{color:#4534b8}
+  ::selection{background:#ded6fb}
+</style>
+</helmet>
+<sc-if value="{{ isLogin }}" hint-placeholder-val="{{ true }}">
+  <div style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:'Plus Jakarta Sans',sans-serif;background:#f5f4fb;color:#1c1b29">
+    <div style="width:min(380px,90vw);background:#fff;border:1px solid #e6e4f0;border-radius:20px;padding:36px;display:flex;flex-direction:column;gap:20px;box-shadow:0 20px 60px rgba(20,10,60,.08)">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px">
+        <div style="width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#6d5aec,#4534b8)"></div>
+        <div style="font-weight:800;font-size:18px">Оптовая база</div>
+      </div>
+      <div>
+        <div style="font-weight:800;font-size:22px;margin-bottom:4px">Вход</div>
+        <div style="color:#6b6880;font-size:14px">Войдите, чтобы продолжить</div>
+      </div>
+      <sc-if value="{{ loginError }}" hint-placeholder-val="{{ false }}">
+        <div style="background:#fdeaee;color:#b6293f;font-size:13px;font-weight:600;padding:10px 14px;border-radius:10px">{{ loginError }}</div>
+      </sc-if>
+      <div><label style="font-size:12.5px;font-weight:700;color:#6b6880;margin-bottom:6px;display:block">Логин</label><input style="width:100%;padding:11px 12px;border-radius:10px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" type="text" value="{{ loginForm.username }}" onChange="{{ onLoginUsername }}"></input></div>
+      <div><label style="font-size:12.5px;font-weight:700;color:#6b6880;margin-bottom:6px;display:block">Пароль</label><input style="width:100%;padding:11px 12px;border-radius:10px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" type="password" value="{{ loginForm.password }}" onChange="{{ onLoginPassword }}"></input></div>
+      <button style="background:#5b46e0;color:#fff;border:none;border-radius:10px;padding:12px 18px;font-weight:700;font-size:14.5px;cursor:pointer;font-family:inherit;width:100%" onClick="{{ submitLogin }}">Войти</button>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{ isLoggedIn }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;height:100vh;overflow:hidden;font-family:'Plus Jakarta Sans',sans-serif;background:#f5f4fb;color:#1c1b29">
+
+  <div style="width:232px;flex:none;background:#ffffff;border-right:1px solid #e6e4f0;display:flex;flex-direction:column">
+    <div style="padding:26px 22px;font-weight:800;font-size:19px;letter-spacing:-0.01em;border-bottom:1px solid #e6e4f0;display:flex;align-items:center;gap:10px">
+      <div style="width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,#6d5aec,#4534b8);flex:none"></div>
+      Оптовая база
+    </div>
+    <div style="display:flex;flex-direction:column;padding:14px 12px;gap:4px;flex:1">
+      <div style="{{ navWarehouseStyle }}" onClick="{{ goToWarehouse }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m7.5 4.27 9 5.15"></path><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.73Z"></path><path d="M12 22V12"></path><path d="M3.29 7 12 12l8.71-5"></path></svg>Склад</div>
+      <div style="{{ navSalesStyle }}" onClick="{{ goToSales }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"></path><path d="M16 8h-6"></path><path d="M16 12h-6"></path><path d="M13 16h-3"></path></svg>Продажи</div>
+      <div style="{{ navClientsStyle }}" onClick="{{ goToClients }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>Клиенты</div>
+    </div>
+    <div style="padding:14px 20px;border-top:1px solid #e6e4f0;display:flex;align-items:center;justify-content:space-between">
+      <span style="font-size:13px;font-weight:600;color:#4b4860">{{ loginForm.username }}</span>
+      <button style="background:transparent;border:none;color:#6b6880;cursor:pointer;font-size:13px;font-weight:600;font-family:inherit" onClick="{{ logout }}">Выйти</button>
+    </div>
+  </div>
+
+  <div style="flex:1;overflow:auto;padding:40px 48px 60px">
+
+    <sc-if value="{{ isWarehouse }}" hint-placeholder-val="{{ true }}">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:28px">
+        <h1 style="margin:0;font-size:27px;font-weight:800;letter-spacing:-0.01em">Склад</h1>
+        <div style="display:flex;gap:10px">
+          <button style="background:#fff;color:#1c1b29;border:1px solid #ddd9ec;border-radius:10px;padding:10px 18px;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-family:inherit" style-hover="background:#faf9ff;border-color:#c9c2ea" onClick="{{ openAddItem }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>Добавить товар</button>
+          <button style="background:#5b46e0;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-family:inherit;box-shadow:0 1px 2px rgba(30,15,90,.2)" style-hover="background:#4c39c9" onClick="{{ startAddIncomeGlobal }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>Добавить приход</button>
+        </div>
+      </div>
+
+      <sc-if value="{{ hasLowStock }}" hint-placeholder-val="{{ true }}">
+        <h6 style="margin:0 0 14px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#a15b12">Заканчивается</h6>
+        <div style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:40px">
+          <sc-for list="{{ lowStockItems }}" as="it" hint-placeholder-count="3">
+            <div style="width:196px;padding:16px;background:#fffaf3;border:1px solid #f5dfb8;border-radius:16px;display:flex;flex-direction:column;gap:8px">
+              <span style="align-self:flex-start;display:inline-flex;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.04em;background:#fdf1e2;color:#a15b12">МАЛО</span>
+              <div style="font-weight:700;font-size:16px">{{ it.name }}</div>
+              <div style="font-size:13px;color:#1c1b29">осталось {{ it.qtyLabel }}</div>
+              <div style="font-size:11.5px;color:#6b6880">{{ it.minLabel }}</div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <div style="background:#fff;border:1px solid #e6e4f0;border-radius:16px;overflow:hidden">
+        <table style="width:100%;border-collapse:collapse">
+          <thead><tr>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Товар</th>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Тип</th>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Количество</th>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Цена / ед.</th>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Общая стоимость</th>
+          </tr></thead>
+          <tbody>
+            <sc-for list="{{ itemsView }}" as="it" hint-placeholder-count="8">
+              <tr style="cursor:pointer" style-hover="background:#faf9ff" onClick="{{ it.onClick }}">
+                <td style="padding:14px 18px;font-size:14.5px;font-weight:600;border-bottom:1px solid #f1f0f7">{{ it.name }}</td>
+                <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7"><span style="display:inline-flex;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#f1f0f7;color:#55536b">{{ it.typeName }}</span></td>
+                <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ it.quantityLabel }}</td>
+                <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ it.priceLabel }}</td>
+                <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ it.totalLabel }}</td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isItemDetail }}" hint-placeholder-val="{{ false }}">
+      <button style="background:transparent;color:#4b4860;border:none;padding:8px 0;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-family:inherit;margin-bottom:20px" onClick="{{ backFromItemDetail }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg>Назад на склад</button>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <div style="display:flex;align-items:center;gap:12px">
+          <h1 style="margin:0;font-size:27px;font-weight:800;letter-spacing:-0.01em">{{ currentItem.name }}</h1>
+          <sc-if value="{{ currentItem.isLow }}" hint-placeholder-val="{{ false }}"><span style="display:inline-flex;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:800;background:#fdf1e2;color:#a15b12">МАЛО</span></sc-if>
+        </div>
+        <div style="display:flex;gap:10px">
+          <button style="background:#fff;color:#1c1b29;border:1px solid #ddd9ec;border-radius:10px;padding:10px 18px;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-family:inherit" onClick="{{ openEditItem }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"></path></svg>Редактировать</button>
+          <button style="background:#5b46e0;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-family:inherit" onClick="{{ startAddIncomeForItem }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>Добавить приход</button>
+        </div>
+      </div>
+      <span style="margin-bottom:24px;display:inline-flex;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#f1f0f7;color:#55536b">{{ currentItem.typeName }}</span>
+
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:16px 0 36px">
+        <div style="background:#fff;border:1px solid #e6e4f0;border-radius:16px;padding:18px">
+          <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#8b899e;margin-bottom:8px">Текущий запас</div><div style="font-size:23px;font-weight:800">{{ currentItem.quantityLabel }}</div>
+        </div>
+        <div style="background:#fff;border:1px solid #e6e4f0;border-radius:16px;padding:18px">
+          <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#8b899e;margin-bottom:8px">Минимальный порог</div><div style="font-size:23px;font-weight:800">{{ currentItem.minQtyLabel }}</div>
+        </div>
+        <div style="background:#fff;border:1px solid #e6e4f0;border-radius:16px;padding:18px">
+          <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#8b899e;margin-bottom:8px">Цена / ед.</div><div style="font-size:23px;font-weight:800">{{ currentItem.priceLabel }}</div>
+        </div>
+        <div style="background:#fff;border:1px solid #e6e4f0;border-radius:16px;padding:18px">
+          <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#8b899e;margin-bottom:8px">Общая стоимость</div><div style="font-size:23px;font-weight:800">{{ currentItem.totalLabel }}</div>
+        </div>
+      </div>
+
+      <h4 style="font-size:16px;font-weight:800;margin:0 0 14px">История прихода</h4>
+      <sc-if value="{{ hasIncomeHistory }}" hint-placeholder-val="{{ true }}">
+        <div style="background:#fff;border:1px solid #e6e4f0;border-radius:16px;overflow:hidden">
+          <table style="width:100%;border-collapse:collapse">
+            <thead><tr>
+              <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Дата</th>
+              <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Получено</th>
+              <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Цена / ед.</th>
+              <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Оплачено всего</th>
+            </tr></thead>
+            <tbody>
+              <sc-for list="{{ currentItemIncomes }}" as="inc" hint-placeholder-count="3">
+                <tr>
+                  <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ inc.dateLabel }}</td>
+                  <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ inc.qtyLabel }}</td>
+                  <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ inc.priceLabel }}</td>
+                  <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ inc.totalLabel }}</td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+        </div>
+      </sc-if>
+    </sc-if>
+
+    <sc-if value="{{ isAddIncome }}" hint-placeholder-val="{{ false }}">
+      <button style="background:transparent;color:#4b4860;border:none;padding:8px 0;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-family:inherit;margin-bottom:20px" onClick="{{ backFromAddIncome }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg>Назад</button>
+      <h1 style="margin:0 0 22px;font-size:27px;font-weight:800;letter-spacing:-0.01em">Добавить приход</h1>
+      <div style="max-width:460px;padding:26px;background:#fff;border:1px solid #e6e4f0;border-radius:18px;display:flex;flex-direction:column;gap:18px">
+        <div>
+          <label style="font-size:12.5px;font-weight:700;color:#6b6880;margin-bottom:6px;display:block">Товар</label>
+          <select style="width:100%;padding:11px 12px;border-radius:10px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" value="{{ incomeForm.itemId }}" onChange="{{ onIncomeItem }}">
+            <option value="">Выберите товар…</option>
+            <sc-for list="{{ itemOptions }}" as="opt" hint-placeholder-count="8">
+              <option value="{{ opt.id }}">{{ opt.name }}</option>
+            </sc-for>
+          </select>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+          <div><label style="font-size:12.5px;font-weight:700;color:#6b6880;margin-bottom:6px;display:block">Полученное количество</label><input style="width:100%;padding:11px 12px;border-radius:10px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" type="number" min="0" value="{{ incomeForm.qty }}" onChange="{{ onIncomeQty }}"></input></div>
+          <div><label style="font-size:12.5px;font-weight:700;color:#6b6880;margin-bottom:6px;display:block">Цена за единицу</label><input style="width:100%;padding:11px 12px;border-radius:10px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" type="number" min="0" value="{{ incomeForm.price }}" onChange="{{ onIncomePrice }}"></input></div>
+        </div>
+        <div><label style="font-size:12.5px;font-weight:700;color:#6b6880;margin-bottom:6px;display:block">Дата</label><input style="width:100%;padding:11px 12px;border-radius:10px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" type="date" value="{{ incomeForm.date }}" onChange="{{ onIncomeDate }}"></input></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid #e6e4f0">
+          <span style="font-size:13px;color:#6b6880">Итого</span>
+          <span style="font-weight:800;font-size:20px">{{ incomeTotalLabel }}</span>
+        </div>
+        <button style="background:#5b46e0;color:#fff;border:none;border-radius:10px;padding:12px 18px;font-weight:700;font-size:14.5px;cursor:pointer;font-family:inherit;width:100%" disabled="{{ !canSubmitIncome }}" onClick="{{ submitIncome }}">Записать приход</button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isSales }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:28px">
+        <h1 style="margin:0;font-size:27px;font-weight:800;letter-spacing:-0.01em">Продажи</h1>
+        <button style="background:#5b46e0;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-family:inherit" onClick="{{ startNewSale }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>Новая продажа</button>
+      </div>
+      <div style="background:#fff;border:1px solid #e6e4f0;border-radius:16px;overflow:hidden">
+        <table style="width:100%;border-collapse:collapse">
+          <thead><tr>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Клиент</th>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Телефон</th>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Дата</th>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Товары</th>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Сумма</th>
+          </tr></thead>
+          <tbody>
+            <sc-for list="{{ salesView }}" as="sale" hint-placeholder-count="6">
+              <tr style="cursor:pointer" style-hover="background:#faf9ff" onClick="{{ sale.onClick }}">
+                <td style="padding:14px 18px;font-size:14.5px;font-weight:600;border-bottom:1px solid #f1f0f7">{{ sale.clientName }}</td>
+                <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ sale.phone }}</td>
+                <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ sale.dateLabel }}</td>
+                <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ sale.itemCountLabel }}</td>
+                <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ sale.totalLabel }}</td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isSaleDetail }}" hint-placeholder-val="{{ false }}">
+      <button style="background:transparent;color:#4b4860;border:none;padding:8px 0;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-family:inherit;margin-bottom:20px" onClick="{{ backFromSaleDetail }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg>Назад к продажам</button>
+      <h1 style="margin:0 0 4px;font-size:27px;font-weight:800;letter-spacing:-0.01em">Продажа — {{ currentSale.clientName }}</h1>
+      <div style="color:#6b6880;margin-bottom:24px;font-size:14px">{{ currentSale.dateLabel }} · {{ currentSale.phone }}</div>
+      <div style="background:#fff;border:1px solid #e6e4f0;border-radius:16px;overflow:hidden">
+        <table style="width:100%;border-collapse:collapse">
+          <thead><tr>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Товар</th>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Количество</th>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Цена / ед.</th>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Сумма</th>
+          </tr></thead>
+          <tbody>
+            <sc-for list="{{ currentSale.lineItems }}" as="li" hint-placeholder-count="3">
+              <tr>
+                <td style="padding:14px 18px;font-size:14.5px;font-weight:600;border-bottom:1px solid #f1f0f7">{{ li.name }}</td>
+                <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ li.qtyLabel }}</td>
+                <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ li.priceLabel }}</td>
+                <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ li.lineTotalLabel }}</td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+      <div style="display:flex;gap:16px;margin-top:24px">
+        <div style="background:#fff;border:1px solid #e6e4f0;border-radius:16px;padding:18px;flex:1"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#8b899e;margin-bottom:8px">Сумма</div><div style="font-size:20px;font-weight:800">{{ currentSale.totalLabel }}</div></div>
+        <div style="background:#fff;border:1px solid #e6e4f0;border-radius:16px;padding:18px;flex:1"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#8b899e;margin-bottom:8px">Оплачено при продаже</div><div style="font-size:20px;font-weight:800;color:#1f9d6b">{{ currentSale.paidLabel }}</div></div>
+        <div style="background:#fff;border:1px solid #e6e4f0;border-radius:16px;padding:18px;flex:1"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#8b899e;margin-bottom:8px">Добавлено в долг</div><div style="font-size:20px;font-weight:800;color:#e0435b">{{ currentSale.remainingLabel }}</div></div>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isNewSale }}" hint-placeholder-val="{{ false }}">
+      <button style="background:transparent;color:#4b4860;border:none;padding:8px 0;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-family:inherit;margin-bottom:20px" onClick="{{ backFromNewSale }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg>Назад</button>
+      <h1 style="margin:0 0 22px;font-size:27px;font-weight:800;letter-spacing:-0.01em">Новая продажа</h1>
+      <div style="display:flex;gap:10px;align-items:flex-end;max-width:520px;margin-bottom:26px">
+        <div style="flex:1">
+          <label style="font-size:12.5px;font-weight:700;color:#6b6880;margin-bottom:6px;display:block">Клиент</label>
+          <select style="width:100%;padding:11px 12px;border-radius:10px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" value="{{ newSale.clientId }}" onChange="{{ onSaleClient }}">
+            <option value="">Выберите клиента…</option>
+            <sc-for list="{{ clientOptions }}" as="c" hint-placeholder-count="5">
+              <option value="{{ c.id }}">{{ c.name }}</option>
+            </sc-for>
+          </select>
+        </div>
+        <button style="background:#fff;color:#1c1b29;border:1px solid #ddd9ec;border-radius:10px;padding:11px 18px;font-weight:600;font-size:14px;cursor:pointer;font-family:inherit" onClick="{{ openAddClientFromSale }}">+ Новый клиент</button>
+      </div>
+
+      <div style="background:#fff;border:1px solid #e6e4f0;border-radius:16px;overflow:hidden">
+        <table style="width:100%;border-collapse:collapse">
+          <thead><tr>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Товар</th>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Количество</th>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Цена / ед.</th>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Сумма</th>
+            <th style="padding:14px 18px;border-bottom:1px solid #e6e4f0"></th>
+          </tr></thead>
+          <tbody>
+            <sc-for list="{{ rowsView }}" as="row" hint-placeholder-count="2">
+              <tr>
+                <td style="padding:10px 18px;min-width:200px;border-bottom:1px solid #f1f0f7">
+                  <select style="width:100%;padding:9px 10px;border-radius:9px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" value="{{ row.itemId }}" onChange="{{ row.onItemChange }}">
+                    <option value="">Выберите товар…</option>
+                    <sc-for list="{{ itemOptions }}" as="opt" hint-placeholder-count="8">
+                      <option value="{{ opt.id }}">{{ opt.name }}</option>
+                    </sc-for>
+                  </select>
+                </td>
+                <td style="padding:10px 18px;width:140px;border-bottom:1px solid #f1f0f7"><input style="width:100%;padding:9px 10px;border-radius:9px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" type="number" min="0" value="{{ row.qty }}" onChange="{{ row.onQtyChange }}"></input></td>
+                <td style="padding:10px 18px;width:160px;border-bottom:1px solid #f1f0f7"><input style="width:100%;padding:9px 10px;border-radius:9px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" type="number" min="0" value="{{ row.price }}" onChange="{{ row.onPriceChange }}"></input></td>
+                <td style="padding:10px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ row.lineTotalLabel }}</td>
+                <td style="padding:10px 18px;border-bottom:1px solid #f1f0f7"><button style="width:34px;height:34px;border-radius:8px;border:1px solid #e6e4f0;background:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:#6b6880" disabled="{{ !row.canRemove }}" onClick="{{ row.onRemove }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path></svg></button></td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+      <button style="background:#fff;color:#1c1b29;border:1px solid #ddd9ec;border-radius:10px;padding:10px 18px;font-weight:600;font-size:14px;cursor:pointer;font-family:inherit;margin-top:14px" onClick="{{ addSaleRow }}">+ Добавить строку</button>
+
+      <div style="max-width:420px;margin-top:30px;padding:24px;background:#fff;border:1px solid #e6e4f0;border-radius:18px;display:flex;flex-direction:column;gap:16px">
+        <div style="display:flex;justify-content:space-between"><span style="font-size:13px;color:#6b6880">Итоговая сумма</span><span style="font-weight:800;font-size:20px">{{ grandTotalLabel }}</span></div>
+        <div><label style="font-size:12.5px;font-weight:700;color:#6b6880;margin-bottom:6px;display:block">Оплачено сейчас</label><input style="width:100%;padding:11px 12px;border-radius:10px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" type="number" min="0" value="{{ newSale.paidNow }}" onChange="{{ onSalePaidNow }}"></input></div>
+        <div style="display:flex;justify-content:space-between"><span style="font-size:13px;color:#6b6880">Остаток (в долг)</span><span style="font-weight:700;color:#e0435b">{{ remainderLabel }}</span></div>
+        <button style="background:#5b46e0;color:#fff;border:none;border-radius:10px;padding:12px 18px;font-weight:700;font-size:14.5px;cursor:pointer;font-family:inherit;width:100%" disabled="{{ !canSubmitSale }}" onClick="{{ submitSale }}">Оформить продажу</button>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isClients }}" hint-placeholder-val="{{ false }}">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:28px">
+        <h1 style="margin:0;font-size:27px;font-weight:800;letter-spacing:-0.01em">Клиенты</h1>
+        <button style="background:#5b46e0;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-family:inherit" onClick="{{ openAddClient }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>Добавить клиента</button>
+      </div>
+      <div style="background:#fff;border:1px solid #e6e4f0;border-radius:16px;overflow:hidden">
+        <table style="width:100%;border-collapse:collapse">
+          <thead><tr>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Имя</th>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Телефон</th>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Долг</th>
+            <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Оплачено</th>
+          </tr></thead>
+          <tbody>
+            <sc-for list="{{ clientsView }}" as="c" hint-placeholder-count="5">
+              <tr style="cursor:pointer" style-hover="background:#faf9ff" onClick="{{ c.onClick }}">
+                <td style="padding:14px 18px;font-size:14.5px;font-weight:600;border-bottom:1px solid #f1f0f7">{{ c.name }}</td>
+                <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ c.phone }}</td>
+                <td style="padding:14px 18px;font-size:14.5px;font-weight:600;color:#e0435b;border-bottom:1px solid #f1f0f7">{{ c.loanLabel }}</td>
+                <td style="padding:14px 18px;font-size:14.5px;font-weight:600;color:#1f9d6b;border-bottom:1px solid #f1f0f7">{{ c.paidLabel }}</td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isClientDetail }}" hint-placeholder-val="{{ false }}">
+      <button style="background:transparent;color:#4b4860;border:none;padding:8px 0;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-family:inherit;margin-bottom:20px" onClick="{{ backFromClientDetail }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg>Назад к клиентам</button>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <h1 style="margin:0;font-size:27px;font-weight:800;letter-spacing:-0.01em">{{ currentClient.name }}</h1>
+        <button style="background:#5b46e0;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-family:inherit" onClick="{{ startRecordPayment }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4"></path><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"></path><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"></path></svg>Внести оплату</button>
+      </div>
+      <div style="color:#6b6880;margin-bottom:24px;font-size:14px">{{ currentClient.phone }}</div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:36px;max-width:460px">
+        <div style="background:#fff;border:1px solid #e6e4f0;border-radius:16px;padding:18px"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#8b899e;margin-bottom:8px">Долг</div><div style="font-size:23px;font-weight:800;color:#e0435b">{{ currentClient.loanLabel }}</div></div>
+        <div style="background:#fff;border:1px solid #e6e4f0;border-radius:16px;padding:18px"><div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#8b899e;margin-bottom:8px">Оплачено</div><div style="font-size:23px;font-weight:800;color:#1f9d6b">{{ currentClient.paidLabel }}</div></div>
+      </div>
+
+      <h4 style="font-size:16px;font-weight:800;margin:0 0 14px">История продаж</h4>
+      <sc-if value="{{ hasClientSales }}" hint-placeholder-val="{{ true }}">
+        <div style="background:#fff;border:1px solid #e6e4f0;border-radius:16px;overflow:hidden;margin-bottom:34px">
+          <table style="width:100%;border-collapse:collapse">
+            <thead><tr>
+              <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Дата</th>
+              <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Товары</th>
+              <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Сумма</th>
+              <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Оплачено</th>
+              <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Остаток</th>
+            </tr></thead>
+            <tbody>
+              <sc-for list="{{ clientSalesView }}" as="sale" hint-placeholder-count="3">
+                <tr style="cursor:pointer" style-hover="background:#faf9ff" onClick="{{ sale.onClick }}">
+                  <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ sale.dateLabel }}</td>
+                  <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ sale.itemCountLabel }}</td>
+                  <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ sale.totalLabel }}</td>
+                  <td style="padding:14px 18px;font-size:14.5px;color:#1f9d6b;border-bottom:1px solid #f1f0f7">{{ sale.paidLabel }}</td>
+                  <td style="padding:14px 18px;font-size:14.5px;color:#e0435b;border-bottom:1px solid #f1f0f7">{{ sale.remainingLabel }}</td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+        </div>
+      </sc-if>
+
+      <h4 style="font-size:16px;font-weight:800;margin:0 0 14px">История платежей</h4>
+      <sc-if value="{{ hasClientPayments }}" hint-placeholder-val="{{ true }}">
+        <div style="background:#fff;border:1px solid #e6e4f0;border-radius:16px;overflow:hidden">
+          <table style="width:100%;border-collapse:collapse">
+            <thead><tr>
+              <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Дата</th>
+              <th style="text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8b899e;font-weight:700;padding:14px 18px;border-bottom:1px solid #e6e4f0">Сумма оплаты</th>
+            </tr></thead>
+            <tbody>
+              <sc-for list="{{ clientPaymentsView }}" as="p" hint-placeholder-count="2">
+                <tr>
+                  <td style="padding:14px 18px;font-size:14.5px;border-bottom:1px solid #f1f0f7">{{ p.dateLabel }}</td>
+                  <td style="padding:14px 18px;font-size:14.5px;color:#1f9d6b;font-weight:600;border-bottom:1px solid #f1f0f7">{{ p.amountLabel }}</td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+        </div>
+      </sc-if>
+    </sc-if>
+
+    <sc-if value="{{ isRecordPayment }}" hint-placeholder-val="{{ false }}">
+      <button style="background:transparent;color:#4b4860;border:none;padding:8px 0;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-family:inherit;margin-bottom:20px" onClick="{{ backFromRecordPayment }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></svg>Назад</button>
+      <h1 style="margin:0 0 22px;font-size:27px;font-weight:800;letter-spacing:-0.01em">Внести оплату — {{ currentClient.name }}</h1>
+      <div style="max-width:420px;padding:26px;background:#fff;border:1px solid #e6e4f0;border-radius:18px;display:flex;flex-direction:column;gap:18px">
+        <div><label style="font-size:12.5px;font-weight:700;color:#6b6880;margin-bottom:6px;display:block">Сумма оплаты</label><input style="width:100%;padding:11px 12px;border-radius:10px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" type="number" min="0" value="{{ paymentForm.amount }}" onChange="{{ onPaymentAmount }}"></input></div>
+        <div><label style="font-size:12.5px;font-weight:700;color:#6b6880;margin-bottom:6px;display:block">Дата</label><input style="width:100%;padding:11px 12px;border-radius:10px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" type="date" value="{{ paymentForm.date }}" onChange="{{ onPaymentDate }}"></input></div>
+        <button style="background:#5b46e0;color:#fff;border:none;border-radius:10px;padding:12px 18px;font-weight:700;font-size:14.5px;cursor:pointer;font-family:inherit;width:100%" onClick="{{ submitPayment }}">Сохранить оплату</button>
+      </div>
+    </sc-if>
+
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ showAddItem }}" hint-placeholder-val="{{ false }}">
+  <div style="position:fixed;inset:0;background:rgba(24,18,45,.4);display:flex;align-items:center;justify-content:center;z-index:50">
+    <div style="background:#fff;border-radius:20px;padding:28px;width:min(420px,90vw);box-shadow:0 24px 64px rgba(20,10,60,.25);display:flex;flex-direction:column;gap:18px">
+      <div style="font-weight:800;font-size:19px">Добавить товар</div>
+      <div><label style="font-size:12.5px;font-weight:700;color:#6b6880;margin-bottom:6px;display:block">Название товара</label><input style="width:100%;padding:11px 12px;border-radius:10px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" type="text" value="{{ addItemDraft.name }}" onChange="{{ onAddItemName }}"></input></div>
+      <div>
+        <label style="font-size:12.5px;font-weight:700;color:#6b6880;margin-bottom:6px;display:block">Тип</label>
+        <div style="display:flex;gap:8px">
+          <select style="flex:1;padding:11px 12px;border-radius:10px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" value="{{ addItemDraft.typeId }}" onChange="{{ onAddItemType }}">
+            <option value="">Выберите тип…</option>
+            <sc-for list="{{ typeOptions }}" as="t" hint-placeholder-count="4">
+              <option value="{{ t.id }}">{{ t.name }}</option>
+            </sc-for>
+          </select>
+          <button style="width:44px;border-radius:10px;border:1px solid #ddd9ec;background:#fff;font-weight:700;font-size:16px;cursor:pointer;color:#5b46e0" onClick="{{ openAddType }}">+</button>
+        </div>
+      </div>
+      <div>
+        <label style="font-size:12.5px;font-weight:700;color:#6b6880;margin-bottom:6px;display:block">Единица измерения</label>
+        <select style="width:100%;padding:11px 12px;border-radius:10px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" value="{{ addItemDraft.unit }}" onChange="{{ onAddItemUnit }}">
+          <sc-for list="{{ unitOptions }}" as="u" hint-placeholder-count="4">
+            <option value="{{ u }}">{{ u }}</option>
+          </sc-for>
+        </select>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:10px">
+        <button style="background:#fff;color:#1c1b29;border:1px solid #ddd9ec;border-radius:10px;padding:10px 18px;font-weight:600;font-size:14px;cursor:pointer;font-family:inherit" onClick="{{ closeAddItem }}">Отмена</button>
+        <button style="background:#5b46e0;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit" onClick="{{ submitAddItem }}">Добавить</button>
+      </div>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{ showAddType }}" hint-placeholder-val="{{ false }}">
+  <div style="position:fixed;inset:0;background:rgba(24,18,45,.4);display:flex;align-items:center;justify-content:center;z-index:50">
+    <div style="background:#fff;border-radius:20px;padding:28px;width:min(360px,90vw);box-shadow:0 24px 64px rgba(20,10,60,.25);display:flex;flex-direction:column;gap:18px">
+      <div style="font-weight:800;font-size:19px">Добавить тип товара</div>
+      <div><label style="font-size:12.5px;font-weight:700;color:#6b6880;margin-bottom:6px;display:block">Название типа</label><input style="width:100%;padding:11px 12px;border-radius:10px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" type="text" value="{{ addTypeDraft.name }}" onChange="{{ onAddTypeName }}"></input></div>
+      <div style="display:flex;justify-content:flex-end;gap:10px">
+        <button style="background:#fff;color:#1c1b29;border:1px solid #ddd9ec;border-radius:10px;padding:10px 18px;font-weight:600;font-size:14px;cursor:pointer;font-family:inherit" onClick="{{ closeAddType }}">Отмена</button>
+        <button style="background:#5b46e0;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit" onClick="{{ submitAddType }}">Добавить</button>
+      </div>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{ showAddClient }}" hint-placeholder-val="{{ false }}">
+  <div style="position:fixed;inset:0;background:rgba(24,18,45,.4);display:flex;align-items:center;justify-content:center;z-index:50">
+    <div style="background:#fff;border-radius:20px;padding:28px;width:min(420px,90vw);box-shadow:0 24px 64px rgba(20,10,60,.25);display:flex;flex-direction:column;gap:18px">
+      <div style="font-weight:800;font-size:19px">Добавить клиента</div>
+      <div><label style="font-size:12.5px;font-weight:700;color:#6b6880;margin-bottom:6px;display:block">Имя</label><input style="width:100%;padding:11px 12px;border-radius:10px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" type="text" value="{{ addClientDraft.name }}" onChange="{{ onAddClientName }}"></input></div>
+      <div><label style="font-size:12.5px;font-weight:700;color:#6b6880;margin-bottom:6px;display:block">Номер телефона</label><input style="width:100%;padding:11px 12px;border-radius:10px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" type="tel" value="{{ addClientDraft.phone }}" onChange="{{ onAddClientPhone }}"></input></div>
+      <div style="display:flex;justify-content:flex-end;gap:10px">
+        <button style="background:#fff;color:#1c1b29;border:1px solid #ddd9ec;border-radius:10px;padding:10px 18px;font-weight:600;font-size:14px;cursor:pointer;font-family:inherit" onClick="{{ closeAddClient }}">Отмена</button>
+        <button style="background:#5b46e0;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit" onClick="{{ submitAddClient }}">Добавить</button>
+      </div>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{ showEditItem }}" hint-placeholder-val="{{ false }}">
+  <div style="position:fixed;inset:0;background:rgba(24,18,45,.4);display:flex;align-items:center;justify-content:center;z-index:50">
+    <div style="background:#fff;border-radius:20px;padding:28px;width:min(360px,90vw);box-shadow:0 24px 64px rgba(20,10,60,.25);display:flex;flex-direction:column;gap:18px">
+      <div style="font-weight:800;font-size:19px">Редактировать товар</div>
+      <div style="font-size:13.5px;color:#6b6880">Укажите минимальное количество, при котором товар считается заканчивающимся.</div>
+      <div><label style="font-size:12.5px;font-weight:700;color:#6b6880;margin-bottom:6px;display:block">Минимальный порог</label><input style="width:100%;padding:11px 12px;border-radius:10px;border:1px solid #ddd9ec;font-size:14px;font-family:inherit;color:#1c1b29;background:#fff" type="number" min="0" value="{{ editItemDraft.minQty }}" onChange="{{ onEditItemMinQty }}"></input></div>
+      <div style="display:flex;justify-content:flex-end;gap:10px">
+        <button style="background:#fff;color:#1c1b29;border:1px solid #ddd9ec;border-radius:10px;padding:10px 18px;font-weight:600;font-size:14px;cursor:pointer;font-family:inherit" onClick="{{ closeEditItem }}">Отмена</button>
+        <button style="background:#5b46e0;color:#fff;border:none;border-radius:10px;padding:10px 18px;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit" onClick="{{ submitEditItem }}">Сохранить</button>
+      </div>
+    </div>
+  </div>
+</sc-if>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{},&quot;currencySuffix&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;сум&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Behavior&quot;},&quot;lowStockLimit&quot;:{&quot;editor&quot;:&quot;range&quot;,&quot;default&quot;:6,&quot;min&quot;:3,&quot;max&quot;:8,&quot;step&quot;:1,&quot;tsType&quot;:&quot;number&quot;,&quot;section&quot;:&quot;Behavior&quot;}}">
+class Component extends DCLogic {
+  state = {
+    view: 'warehouse',
+    authed: false,
+    loginForm: {username:'', password:''},
+    loginError: '',
+    itemTypes: [
+      {id:'t1',name:'Фрукты'},{id:'t2',name:'Овощи'},{id:'t3',name:'Крупы'},
+      {id:'t4',name:'Масло'},{id:'t5',name:'Напитки'},{id:'t6',name:'Прочее'},
+    ],
+    units: ['кг','л','мл','шт'],
+    items: [
+      {id:'i1',name:'Яблоки',typeId:'t1',unit:'кг',quantity:10,minQty:15,price:8000},
+      {id:'i2',name:'Бананы',typeId:'t1',unit:'кг',quantity:3,minQty:10,price:6500},
+      {id:'i3',name:'Картофель',typeId:'t2',unit:'кг',quantity:1000,minQty:200,price:2200},
+      {id:'i4',name:'Рис',typeId:'t3',unit:'кг',quantity:450,minQty:100,price:9800},
+      {id:'i5',name:'Растительное масло',typeId:'t4',unit:'л',quantity:80,minQty:50,price:24000},
+      {id:'i6',name:'Сахар',typeId:'t3',unit:'кг',quantity:320,minQty:100,price:11500},
+      {id:'i7',name:'Питьевая вода',typeId:'t5',unit:'мл',quantity:48000,minQty:20000,price:18},
+      {id:'i8',name:'Яйца',typeId:'t6',unit:'шт',quantity:600,minQty:200,price:1200},
+    ],
+    incomes: [
+      {id:'inc1',itemId:'i1',qty:60,price:7900,date:'2026-07-02'},
+      {id:'inc2',itemId:'i1',qty:50,price:8000,date:'2026-07-14'},
+      {id:'inc3',itemId:'i2',qty:40,price:6200,date:'2026-07-05'},
+      {id:'inc4',itemId:'i2',qty:20,price:6500,date:'2026-07-19'},
+      {id:'inc5',itemId:'i3',qty:600,price:2100,date:'2026-07-01'},
+      {id:'inc6',itemId:'i3',qty:500,price:2200,date:'2026-07-16'},
+      {id:'inc7',itemId:'i4',qty:300,price:9600,date:'2026-07-03'},
+      {id:'inc8',itemId:'i4',qty:200,price:9800,date:'2026-07-17'},
+      {id:'inc9',itemId:'i5',qty:60,price:23500,date:'2026-07-06'},
+      {id:'inc10',itemId:'i5',qty:40,price:24000,date:'2026-07-21'},
+      {id:'inc11',itemId:'i6',qty:200,price:11200,date:'2026-07-04'},
+      {id:'inc12',itemId:'i6',qty:150,price:11500,date:'2026-07-18'},
+      {id:'inc13',itemId:'i7',qty:30000,price:17,date:'2026-07-07'},
+      {id:'inc14',itemId:'i7',qty:24000,price:18,date:'2026-07-20'},
+      {id:'inc15',itemId:'i8',qty:400,price:1150,date:'2026-07-08'},
+      {id:'inc16',itemId:'i8',qty:300,price:1200,date:'2026-07-22'},
+    ],
+    clients: [
+      {id:'c1',name:'Джавлон Умаров',phone:'+998 90 123 45 67'},
+      {id:'c2',name:'Дилноза Каримова',phone:'+998 91 234 56 78'},
+      {id:'c3',name:'Азиз Тошматов',phone:'+998 93 345 67 89'},
+      {id:'c4',name:'Мадина Юсупова',phone:'+998 97 456 78 90'},
+      {id:'c5',name:'Баходир Назаров',phone:'+998 94 567 89 01'},
+    ],
+    sales: [
+      {id:'s1',clientId:'c1',date:'2026-07-10',paidAtSale:306000,items:[{itemId:'i3',qty:50,price:2200},{itemId:'i4',qty:20,price:9800}]},
+      {id:'s2',clientId:'c2',date:'2026-07-15',paidAtSale:100000,items:[{itemId:'i1',qty:5,price:8000},{itemId:'i6',qty:10,price:11500}]},
+      {id:'s3',clientId:'c3',date:'2026-07-18',paidAtSale:0,items:[{itemId:'i5',qty:10,price:24000}]},
+      {id:'s4',clientId:'c1',date:'2026-07-20',paidAtSale:96000,items:[{itemId:'i7',qty:2000,price:18},{itemId:'i8',qty:50,price:1200}]},
+      {id:'s5',clientId:'c4',date:'2026-07-22',paidAtSale:150000,items:[{itemId:'i2',qty:3,price:6500},{itemId:'i3',qty:100,price:2200}]},
+      {id:'s6',clientId:'c2',date:'2026-07-24',paidAtSale:0,items:[{itemId:'i4',qty:15,price:9800}]},
+    ],
+    payments: [
+      {id:'p1',clientId:'c2',amount:55000,date:'2026-07-25'},
+      {id:'p2',clientId:'c3',amount:100000,date:'2026-07-26'},
+      {id:'p3',clientId:'c4',amount:50000,date:'2026-07-25'},
+    ],
+    selectedItemId: null,
+    selectedSaleId: null,
+    selectedClientId: null,
+    showAddItem: false,
+    showAddType: false,
+    showAddClient: false,
+    showEditItem: false,
+    addItemDraft: {name:'',typeId:'',unit:'кг'},
+    addTypeDraft: {name:''},
+    addClientDraft: {name:'',phone:''},
+    editItemDraft: {minQty:''},
+    incomeForm: {itemId:'',qty:'',price:'',date:'2026-07-26'},
+    newSale: {clientId:'',paidNow:'',rows:[{itemId:'',qty:'',price:''}]},
+    paymentForm: {amount:'',date:'2026-07-26'},
+    addClientFromSale: false,
+  };
+
+  formatMoney(n) {
+    const suf = this.props.currencySuffix ?? "сум";
+    const r = Math.round(n || 0);
+    return r.toLocaleString('ru-RU').replace(/\u00a0/g, ' ') + ' ' + suf;
+  }
+  formatDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso + 'T00:00:00');
+    return d.toLocaleDateString('ru-RU', {day:'2-digit', month:'short', year:'numeric'});
+  }
+  genId(prefix) { return prefix + Date.now() + Math.floor(Math.random() * 1000); }
+
+  submitLogin() {
+    const f = this.state.loginForm;
+    if (!f.username.trim() || !f.password.trim()) { this.setState({loginError: 'Введите логин и пароль'}); return; }
+    this.setState({authed: true, loginError: ''});
+  }
+  logout() { this.setState({authed: false, loginForm: {username:'', password:''}}); }
+
+  goTo(view) { this.setState({view}); }
+  openItem(id) { this.setState({selectedItemId: id, view: 'itemDetail'}); }
+  openSale(id) { this.setState({selectedSaleId: id, view: 'saleDetail'}); }
+  openClient(id) { this.setState({selectedClientId: id, view: 'clientDetail'}); }
+  startAddIncome(itemId) { this.setState({incomeForm: {itemId: itemId || '', qty: '', price: '', date: '2026-07-26'}, view: 'addIncome'}); }
+  startNewSale() { this.setState({newSale: {clientId: '', paidNow: '', rows: [{itemId:'',qty:'',price:''}]}, view: 'newSale'}); }
+  startRecordPayment() { this.setState({paymentForm: {amount:'', date:'2026-07-26'}, view: 'recordPayment'}); }
+  backFromItemDetail() { this.setState({view: 'warehouse'}); }
+  backFromAddIncome() { this.setState(s => ({view: s.selectedItemId ? 'itemDetail' : 'warehouse'})); }
+  backFromSaleDetail() { this.setState({view: 'sales'}); }
+  backFromNewSale() { this.setState({view: 'sales'}); }
+  backFromClientDetail() { this.setState({view: 'clients'}); }
+  backFromRecordPayment() { this.setState({view: 'clientDetail'}); }
+
+  updateDraft(key, field) {
+    return (e) => {
+      const val = e.target.value;
+      this.setState(s => ({[key]: {...s[key], [field]: val}}));
+    };
+  }
+
+  openAddItem() { this.setState({showAddItem: true, addItemDraft: {name:'',typeId:'',unit:'кг'}}); }
+  closeAddItem() { this.setState({showAddItem: false}); }
+  openAddType() { this.setState({showAddType: true, addTypeDraft: {name:''}}); }
+  closeAddType() { this.setState({showAddType: false}); }
+  openAddClient(fromSale) { this.setState({showAddClient: true, addClientDraft: {name:'',phone:''}, addClientFromSale: !!fromSale}); }
+  closeAddClient() { this.setState({showAddClient: false}); }
+  openEditItem() {
+    const item = this.state.items.find(i => i.id === this.state.selectedItemId);
+    this.setState({showEditItem: true, editItemDraft: {minQty: item ? String(item.minQty) : ''}});
+  }
+  closeEditItem() { this.setState({showEditItem: false}); }
+
+  submitAddType() {
+    const name = this.state.addTypeDraft.name.trim();
+    if (!name) return;
+    const id = this.genId('t');
+    this.setState(s => ({
+      itemTypes: [...s.itemTypes, {id, name}],
+      addItemDraft: {...s.addItemDraft, typeId: id},
+      showAddType: false,
+    }));
+  }
+
+  submitAddItem() {
+    const d = this.state.addItemDraft;
+    if (!d.name.trim() || !d.typeId || !d.unit) return;
+    const id = this.genId('i');
+    this.setState(s => ({
+      items: [...s.items, {id, name: d.name.trim(), typeId: d.typeId, unit: d.unit, quantity: 0, minQty: 0, price: 0}],
+      showAddItem: false,
+    }));
+  }
+
+  submitEditItem() {
+    const minQty = Number(this.state.editItemDraft.minQty) || 0;
+    this.setState(s => ({
+      items: s.items.map(i => i.id === s.selectedItemId ? {...i, minQty} : i),
+      showEditItem: false,
+    }));
+  }
+
+  submitAddClient() {
+    const d = this.state.addClientDraft;
+    if (!d.name.trim() || !d.phone.trim()) return;
+    const id = this.genId('c');
+    this.setState(s => ({
+      clients: [...s.clients, {id, name: d.name.trim(), phone: d.phone.trim()}],
+      showAddClient: false,
+      newSale: s.addClientFromSale ? {...s.newSale, clientId: id} : s.newSale,
+    }));
+  }
+
+  submitIncome() {
+    const f = this.state.incomeForm;
+    const qty = Number(f.qty), price = Number(f.price);
+    if (!f.itemId || !qty || qty <= 0 || price < 0) return;
+    const id = this.genId('inc');
+    this.setState(s => ({
+      incomes: [...s.incomes, {id, itemId: f.itemId, qty, price, date: f.date}],
+      items: s.items.map(i => i.id === f.itemId ? {...i, quantity: i.quantity + qty, price} : i),
+      view: 'itemDetail',
+      selectedItemId: f.itemId,
+    }));
+  }
+
+  setSaleRowItem(idx) {
+    return (e) => {
+      const itemId = e.target.value;
+      const item = this.state.items.find(i => i.id === itemId);
+      this.setState(s => {
+        const rows = s.newSale.rows.slice();
+        rows[idx] = {...rows[idx], itemId, price: item ? String(item.price) : ''};
+        return {newSale: {...s.newSale, rows}};
+      });
+    };
+  }
+  updateSaleRow(idx, field) {
+    return (e) => {
+      const val = e.target.value;
+      this.setState(s => {
+        const rows = s.newSale.rows.slice();
+        rows[idx] = {...rows[idx], [field]: val};
+        return {newSale: {...s.newSale, rows}};
+      });
+    };
+  }
+  addSaleRow() { this.setState(s => ({newSale: {...s.newSale, rows: [...s.newSale.rows, {itemId:'',qty:'',price:''}]}})); }
+  removeSaleRow(idx) {
+    this.setState(s => {
+      const rows = s.newSale.rows.filter((_, i) => i !== idx);
+      return {newSale: {...s.newSale, rows: rows.length ? rows : [{itemId:'',qty:'',price:''}]}};
+    });
+  }
+
+  submitSale() {
+    const ns = this.state.newSale;
+    const validRows = ns.rows.filter(r => r.itemId && Number(r.qty) > 0 && Number(r.price) >= 0);
+    if (!ns.clientId || validRows.length === 0) return;
+    const items = validRows.map(r => ({itemId: r.itemId, qty: Number(r.qty), price: Number(r.price)}));
+    const total = items.reduce((sum, r) => sum + r.qty * r.price, 0);
+    const paidAtSale = Math.min(Number(ns.paidNow) || 0, total);
+    const id = this.genId('s');
+    this.setState(s => ({
+      sales: [...s.sales, {id, clientId: ns.clientId, date: '2026-07-26', paidAtSale, items}],
+      items: s.items.map(it => {
+        const row = items.find(r => r.itemId === it.id);
+        return row ? {...it, quantity: it.quantity - row.qty} : it;
+      }),
+      selectedSaleId: id,
+      view: 'saleDetail',
+    }));
+  }
+
+  submitPayment() {
+    const f = this.state.paymentForm;
+    const amount = Number(f.amount);
+    if (!amount || amount <= 0 || !this.state.selectedClientId) return;
+    const id = this.genId('p');
+    this.setState(s => ({
+      payments: [...s.payments, {id, clientId: s.selectedClientId, amount, date: f.date}],
+      view: 'clientDetail',
+    }));
+  }
+
+  renderVals() {
+    const s = this.state;
+    const typeName = (id) => (s.itemTypes.find(t => t.id === id) || {}).name || '—';
+    const itemById = (id) => s.items.find(i => i.id === id);
+    const clientById = (id) => s.clients.find(c => c.id === id);
+
+    const lowStockLimit = this.props.lowStockLimit ?? 6;
+    const lowStockAll = s.items.filter(i => i.quantity <= i.minQty).sort((a, b) => a.quantity - b.quantity);
+    const lowStockItems = lowStockAll.slice(0, lowStockLimit).map(i => ({
+      id: i.id, name: i.name, qtyLabel: i.quantity + ' ' + i.unit, minLabel: 'мин. ' + i.minQty + ' ' + i.unit,
+    }));
+    const hasLowStock = lowStockItems.length > 0;
+
+    const itemsView = s.items.slice().sort((a, b) => a.name.localeCompare(b.name)).map(i => ({
+      id: i.id, name: i.name, typeName: typeName(i.typeId),
+      quantityLabel: i.quantity + ' ' + i.unit,
+      priceLabel: this.formatMoney(i.price),
+      totalLabel: this.formatMoney(i.price * i.quantity),
+      onClick: () => this.openItem(i.id),
+    }));
+
+    const currentItemRaw = itemById(s.selectedItemId);
+    const currentItem = currentItemRaw ? {
+      id: currentItemRaw.id, name: currentItemRaw.name, typeName: typeName(currentItemRaw.typeId),
+      quantityLabel: currentItemRaw.quantity + ' ' + currentItemRaw.unit,
+      minQtyLabel: currentItemRaw.minQty + ' ' + currentItemRaw.unit,
+      priceLabel: this.formatMoney(currentItemRaw.price),
+      totalLabel: this.formatMoney(currentItemRaw.price * currentItemRaw.quantity),
+      isLow: currentItemRaw.quantity <= currentItemRaw.minQty,
+    } : {name:'',typeName:'',quantityLabel:'',minQtyLabel:'',priceLabel:'',totalLabel:'',isLow:false};
+    const currentItemIncomes = currentItemRaw ? s.incomes.filter(inc => inc.itemId === currentItemRaw.id)
+      .slice().sort((a, b) => b.date.localeCompare(a.date))
+      .map(inc => ({id: inc.id, dateLabel: this.formatDate(inc.date), qtyLabel: inc.qty + ' ' + currentItemRaw.unit,
+        priceLabel: this.formatMoney(inc.price), totalLabel: this.formatMoney(inc.qty * inc.price)})) : [];
+    const hasIncomeHistory = currentItemIncomes.length > 0;
+
+    const salesView = s.sales.slice().sort((a, b) => b.date.localeCompare(a.date)).map(sale => {
+      const client = clientById(sale.clientId) || {name: 'Неизвестно', phone: ''};
+      const total = sale.items.reduce((sum, r) => sum + r.qty * r.price, 0);
+      const remaining = total - sale.paidAtSale;
+      return {
+        id: sale.id, clientName: client.name, phone: client.phone,
+        dateLabel: this.formatDate(sale.date), itemCountLabel: sale.items.length + ' поз.',
+        totalLabel: this.formatMoney(total), paidLabel: this.formatMoney(sale.paidAtSale),
+        remainingLabel: this.formatMoney(remaining),
+        onClick: () => this.openSale(sale.id),
+      };
+    });
+    const hasSales = salesView.length > 0;
+
+    const currentSaleRaw = s.sales.find(sale => sale.id === s.selectedSaleId);
+    let currentSale = {clientName:'',phone:'',dateLabel:'',lineItems:[],totalLabel:'',paidLabel:'',remainingLabel:''};
+    if (currentSaleRaw) {
+      const client = clientById(currentSaleRaw.clientId) || {name: 'Неизвестно', phone: ''};
+      const lineItems = currentSaleRaw.items.map(r => {
+        const it = itemById(r.itemId) || {name: 'Неизвестный товар', unit: ''};
+        return {name: it.name, qtyLabel: r.qty + ' ' + it.unit, priceLabel: this.formatMoney(r.price), lineTotalLabel: this.formatMoney(r.qty * r.price)};
+      });
+      const total = currentSaleRaw.items.reduce((sum, r) => sum + r.qty * r.price, 0);
+      const remaining = total - currentSaleRaw.paidAtSale;
+      currentSale = {
+        clientId: currentSaleRaw.clientId, clientName: client.name, phone: client.phone,
+        dateLabel: this.formatDate(currentSaleRaw.date), lineItems,
+        totalLabel: this.formatMoney(total), paidLabel: this.formatMoney(currentSaleRaw.paidAtSale),
+        remainingLabel: this.formatMoney(remaining),
+      };
+    }
+
+    const clientsView = s.clients.map(c => {
+      const clientSales = s.sales.filter(sale => sale.clientId === c.id);
+      const totalSold = clientSales.reduce((sum, sale) => sum + sale.items.reduce((a, r) => a + r.qty * r.price, 0), 0);
+      const paidAtSaleSum = clientSales.reduce((sum, sale) => sum + sale.paidAtSale, 0);
+      const extraPayments = s.payments.filter(p => p.clientId === c.id).reduce((sum, p) => sum + p.amount, 0);
+      const paid = paidAtSaleSum + extraPayments;
+      const loan = totalSold - paid;
+      return {id: c.id, name: c.name, phone: c.phone, loanLabel: this.formatMoney(Math.max(loan, 0)), paidLabel: this.formatMoney(paid), hasLoan: loan > 0, onClick: () => this.openClient(c.id)};
+    });
+
+    const currentClientRaw = clientById(s.selectedClientId);
+    let currentClient = {name:'',phone:'',loanLabel:'',paidLabel:''};
+    let clientSalesView = [], clientPaymentsView = [];
+    if (currentClientRaw) {
+      const clientSales = s.sales.filter(sale => sale.clientId === currentClientRaw.id).slice().sort((a, b) => b.date.localeCompare(a.date));
+      const totalSold = clientSales.reduce((sum, sale) => sum + sale.items.reduce((a, r) => a + r.qty * r.price, 0), 0);
+      const paidAtSaleSum = clientSales.reduce((sum, sale) => sum + sale.paidAtSale, 0);
+      const clientPayments = s.payments.filter(p => p.clientId === currentClientRaw.id).slice().sort((a, b) => b.date.localeCompare(a.date));
+      const extraPayments = clientPayments.reduce((sum, p) => sum + p.amount, 0);
+      const paid = paidAtSaleSum + extraPayments;
+      const loan = totalSold - paid;
+      currentClient = {name: currentClientRaw.name, phone: currentClientRaw.phone, loanLabel: this.formatMoney(Math.max(loan, 0)), paidLabel: this.formatMoney(paid)};
+      clientSalesView = clientSales.map(sale => {
+        const total = sale.items.reduce((sum, r) => sum + r.qty * r.price, 0);
+        const remaining = total - sale.paidAtSale;
+        return {id: sale.id, dateLabel: this.formatDate(sale.date), itemCountLabel: sale.items.length + ' поз.',
+          totalLabel: this.formatMoney(total), paidLabel: this.formatMoney(sale.paidAtSale), remainingLabel: this.formatMoney(remaining),
+          onClick: () => this.openSale(sale.id)};
+      });
+      clientPaymentsView = clientPayments.map(p => ({id: p.id, dateLabel: this.formatDate(p.date), amountLabel: this.formatMoney(p.amount)}));
+    }
+    const hasClientSales = clientSalesView.length > 0;
+    const hasClientPayments = clientPaymentsView.length > 0;
+
+    const clientOptions = s.clients;
+    const itemOptions = s.items.map(i => ({id: i.id, name: i.name}));
+    const rowsView = s.newSale.rows.map((r, idx) => {
+      const qty = Number(r.qty) || 0, price = Number(r.price) || 0;
+      return {
+        idx, itemId: r.itemId, qty: r.qty, price: r.price,
+        lineTotalLabel: this.formatMoney(qty * price),
+        onItemChange: this.setSaleRowItem(idx), onQtyChange: this.updateSaleRow(idx, 'qty'), onPriceChange: this.updateSaleRow(idx, 'price'),
+        onRemove: () => this.removeSaleRow(idx), canRemove: s.newSale.rows.length > 1,
+      };
+    });
+    const grandTotal = rowsView.reduce((sum, r) => sum + (Number(r.qty) || 0) * (Number(r.price) || 0), 0);
+    const paidNow = Number(s.newSale.paidNow) || 0;
+    const remainderAfterSale = Math.max(grandTotal - paidNow, 0);
+    const canSubmitSale = !!s.newSale.clientId && rowsView.some(r => r.itemId && Number(r.qty) > 0);
+
+    const navBase = 'display:flex;align-items:center;gap:10px;padding:11px 20px;margin:2px 0;border-radius:10px;font-weight:600;font-size:14.5px;cursor:pointer;color:#4b4860';
+    const navActive = navBase + ';background:#efebfd;color:#5b46e0';
+    const navWarehouseStyle = (s.view === 'warehouse' || s.view === 'itemDetail' || s.view === 'addIncome') ? navActive : navBase;
+    const navSalesStyle = (s.view === 'sales' || s.view === 'saleDetail' || s.view === 'newSale') ? navActive : navBase;
+    const navClientsStyle = (s.view === 'clients' || s.view === 'clientDetail' || s.view === 'recordPayment') ? navActive : navBase;
+
+    const incomeItemLabel = (() => { const it = itemById(s.incomeForm.itemId); return it ? (it.name + ' (' + it.unit + ')') : ''; })();
+
+    return {
+      isLogin: !s.authed, isLoggedIn: s.authed,
+      loginForm: s.loginForm, loginError: s.loginError,
+      onLoginUsername: this.updateDraft('loginForm', 'username'), onLoginPassword: this.updateDraft('loginForm', 'password'),
+      submitLogin: () => this.submitLogin(), logout: () => this.logout(),
+      isWarehouse: s.view === 'warehouse', isItemDetail: s.view === 'itemDetail', isAddIncome: s.view === 'addIncome',
+      isSales: s.view === 'sales', isSaleDetail: s.view === 'saleDetail', isNewSale: s.view === 'newSale',
+      isClients: s.view === 'clients', isClientDetail: s.view === 'clientDetail', isRecordPayment: s.view === 'recordPayment',
+      lowStockItems, hasLowStock, itemsView,
+      currentItem, currentItemIncomes, hasIncomeHistory,
+      salesView, hasSales, currentSale,
+      clientsView, currentClient, clientSalesView, hasClientSales, clientPaymentsView, hasClientPayments,
+      typeOptions: s.itemTypes, unitOptions: s.units, clientOptions, itemOptions, rowsView,
+      grandTotalLabel: this.formatMoney(grandTotal), remainderLabel: this.formatMoney(remainderAfterSale), canSubmitSale,
+      addItemDraft: s.addItemDraft, addTypeDraft: s.addTypeDraft, addClientDraft: s.addClientDraft,
+      editItemDraft: s.editItemDraft, incomeForm: s.incomeForm, paymentForm: s.paymentForm, newSale: s.newSale,
+      showAddItem: s.showAddItem, showAddType: s.showAddType, showAddClient: s.showAddClient, showEditItem: s.showEditItem,
+      navWarehouseStyle, navSalesStyle, navClientsStyle,
+      goToWarehouse: () => this.goTo('warehouse'), goToSales: () => this.goTo('sales'), goToClients: () => this.goTo('clients'),
+      openAddItem: () => this.openAddItem(), closeAddItem: () => this.closeAddItem(),
+      openAddType: () => this.openAddType(), closeAddType: () => this.closeAddType(),
+      openAddClient: () => this.openAddClient(false), openAddClientFromSale: () => this.openAddClient(true), closeAddClient: () => this.closeAddClient(),
+      openEditItem: () => this.openEditItem(), closeEditItem: () => this.closeEditItem(),
+      submitAddItem: () => this.submitAddItem(), submitAddType: () => this.submitAddType(), submitAddClient: () => this.submitAddClient(),
+      submitEditItem: () => this.submitEditItem(), submitIncome: () => this.submitIncome(), submitSale: () => this.submitSale(), submitPayment: () => this.submitPayment(),
+      startAddIncomeGlobal: () => this.startAddIncome(null),
+      startAddIncomeForItem: currentItemRaw ? (() => this.startAddIncome(currentItemRaw.id)) : (() => this.startAddIncome(null)),
+      startNewSale: () => this.startNewSale(), startRecordPayment: () => this.startRecordPayment(),
+      backFromItemDetail: () => this.backFromItemDetail(), backFromAddIncome: () => this.backFromAddIncome(),
+      backFromSaleDetail: () => this.backFromSaleDetail(), backFromNewSale: () => this.backFromNewSale(),
+      backFromClientDetail: () => this.backFromClientDetail(), backFromRecordPayment: () => this.backFromRecordPayment(),
+      addSaleRow: () => this.addSaleRow(),
+      onAddItemName: this.updateDraft('addItemDraft', 'name'), onAddItemType: this.updateDraft('addItemDraft', 'typeId'), onAddItemUnit: this.updateDraft('addItemDraft', 'unit'),
+      onAddTypeName: this.updateDraft('addTypeDraft', 'name'),
+      onAddClientName: this.updateDraft('addClientDraft', 'name'), onAddClientPhone: this.updateDraft('addClientDraft', 'phone'),
+      onEditItemMinQty: this.updateDraft('editItemDraft', 'minQty'),
+      onIncomeItem: this.updateDraft('incomeForm', 'itemId'), onIncomeQty: this.updateDraft('incomeForm', 'qty'), onIncomePrice: this.updateDraft('incomeForm', 'price'), onIncomeDate: this.updateDraft('incomeForm', 'date'),
+      onSaleClient: this.updateDraft('newSale', 'clientId'), onSalePaidNow: this.updateDraft('newSale', 'paidNow'),
+      onPaymentAmount: this.updateDraft('paymentForm', 'amount'), onPaymentDate: this.updateDraft('paymentForm', 'date'),
+      incomeItemLabel,
+      incomeTotalLabel: this.formatMoney((Number(s.incomeForm.qty) || 0) * (Number(s.incomeForm.price) || 0)),
+      canSubmitIncome: !!s.incomeForm.itemId && Number(s.incomeForm.qty) > 0 && Number(s.incomeForm.price) >= 0,
+    };
+  }
+}
+</script>
+</body>
+</html>

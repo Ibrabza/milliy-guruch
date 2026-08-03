@@ -1,0 +1,48 @@
+/* Tags are full pills now, and carry their weight in the type rather than in a
+   border — nothing in the redesign is square-cornered. */
+.tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.neutral {
+    background: var(--color-tag-bg);
+    color: var(--color-tag-text);
+}
+
+.accent {
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
+}
+
+/* Low stock. Warn rather than danger: the shelf is thinning, nothing is wrong.
+   Heavier and slightly tighter than the other tags, because it is an alert. */
+.warn {
+    background: var(--color-warn-tag-bg);
+    color: var(--color-warn-text);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+}
+
+.danger {
+    background: var(--color-danger-bg);
+    color: var(--color-danger-text);
+}
+
+.success {
+    background: var(--color-warn-card-bg);
+    color: var(--color-success);
+}
+
+/* Beside a page title the tag sits a size up, to hold its own against 27px. */
+.large {
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 800;
+}

@@ -1,0 +1,18 @@
+.stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 36px;
+    max-width: 460px;
+}
+
+/* Sales history and payment history are two separate ledgers, not one merged
+   list: a payment against a debt is not a transaction on any single sale. */
+.salesTable {
+    margin-bottom: 34px;
+}
+
+.empty {
+    color: var(--color-text-muted);
+    font-size: 14px;
+}

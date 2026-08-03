@@ -1,0 +1,33 @@
+.form {
+    max-width: 460px;
+    padding: 26px;
+    gap: 18px;
+}
+
+/* Quantity and price are entered together and read as one figure. */
+.pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+
+/* The running total, set off from the fields by a rule so it reads as the
+   consequence of them rather than another field. */
+.total {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 10px;
+    border-top: 1px solid var(--color-border);
+}
+
+.totalLabel {
+    font-size: 13px;
+    color: var(--color-text-muted);
+}
+
+.totalValue {
+    font-size: 20px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}

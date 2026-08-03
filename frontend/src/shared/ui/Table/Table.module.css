@@ -1,0 +1,77 @@
+/* Tables now live inside a white card that clips them, which is what rounds the
+   corners of the first header cell and the last row without either knowing. */
+.shell {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+}
+
+.table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.table th {
+    text-align: left;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--color-text-subtle);
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.table td {
+    padding: 14px 18px;
+    font-size: 14.5px;
+    border-bottom: 1px solid var(--color-row-divider);
+}
+
+.table tbody tr:hover {
+    background: var(--color-row-hover);
+}
+
+/* Rows holding inputs breathe less vertically — the controls supply the height. */
+.table tbody tr.compact td {
+    padding: 10px 18px;
+}
+
+/* Rows that navigate somewhere. Keyboard focus has to be visible here because
+   the row, not a link inside it, is the thing being activated. */
+.clickable {
+    cursor: pointer;
+}
+
+.clickable:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
+}
+
+/* Money and quantity columns. Alignment stays left, as in the design; the
+   tabular figures only make digits share a width so sums line up when read
+   down the column. */
+.numeric {
+    font-variant-numeric: tabular-nums;
+}
+
+.name {
+    font-weight: 600;
+}
+
+.loan {
+    color: var(--color-danger);
+    font-weight: 600;
+}
+
+.paid {
+    color: var(--color-success);
+    font-weight: 600;
+}
+
+.empty {
+    padding: 28px 18px;
+    color: var(--color-text-muted);
+    font-size: 14px;
+}

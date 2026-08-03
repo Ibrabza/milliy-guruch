@@ -1,0 +1,165 @@
+.shell {
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+    background: var(--color-bg);
+    color: var(--color-text);
+}
+
+.sidebar {
+    /* Set from the shell's inline --sidebar-width; the fallback keeps the rail
+       sane if the variable ever fails to land. */
+    width: var(--sidebar-width, 232px);
+    flex: none;
+    background: var(--color-surface);
+    border-right: 1px solid var(--color-border);
+    display: flex;
+    flex-direction: column;
+    /* Long labels shrink the text, never the rail. */
+    overflow: hidden;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 26px 22px;
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+    border-bottom: 1px solid var(--color-border);
+    /* Wraps rather than clipping: the rail hides its overflow, and a name
+       longer than the rail is wide would otherwise lose its tail — including
+       when the rail is dragged narrower. */
+    overflow-wrap: anywhere;
+}
+
+.mark {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    border-radius: 9px;
+    background: var(--brand-gradient);
+}
+
+.nav {
+    display: flex;
+    flex-direction: column;
+    padding: 14px 12px;
+    gap: 4px;
+    /* Pushes the account footer to the bottom of the rail. */
+    flex: 1;
+}
+
+.navItem {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 20px;
+    border-radius: var(--radius-md);
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.navItem:hover {
+    background: var(--color-row-hover);
+    color: var(--color-text);
+}
+
+/* The selected section: a tinted pill, not a rule down the edge. */
+.navItemActive,
+.navItemActive:hover {
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
+}
+
+.account {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px 20px;
+    border-top: 1px solid var(--color-border);
+}
+
+.username {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.logout {
+    flex: none;
+    background: transparent;
+    border: none;
+    padding: 0;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-text-muted);
+    cursor: pointer;
+}
+
+.logout:hover {
+    color: var(--color-text);
+}
+
+/* The drag handle. Five pixels wide and pulled over the rail's border so the
+   grab target straddles the seam without moving anything sideways. */
+.resizer {
+    flex: none;
+    width: 5px;
+    margin-inline: -3px;
+    z-index: 1;
+    cursor: col-resize;
+    position: relative;
+    /* Belongs to the chrome, not the page: it must not be dragged as content. */
+    touch-action: none;
+}
+
+/* A hairline that lights up under the pointer, so the seam reads as draggable
+   only when someone is looking for it. */
+.resizer::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: 2px;
+    width: 1px;
+    background: var(--color-accent);
+    opacity: 0;
+    transition: opacity 120ms ease;
+}
+
+.resizer:hover::after,
+.resizer:focus-visible::after,
+.resizerActive::after {
+    opacity: 1;
+}
+
+.resizer:focus-visible {
+    outline: none;
+}
+
+.content {
+    flex: 1;
+    overflow: auto;
+    padding: 40px 48px 60px;
+}
+
+.status {
+    color: var(--color-text-muted);
+    font-size: 15px;
+}
+
+.error {
+    color: var(--color-danger);
+    font-size: 15px;
+}

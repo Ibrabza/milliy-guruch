@@ -1,0 +1,33 @@
+{
+  // Node 26 executes TypeScript directly by stripping types, so this project has
+  // no build step: `node src/server.ts` is the real entry point and tsc is only
+  // ever run as a type *checker* (`npm run typecheck`).
+  //
+  // The consequence is erasableSyntaxOnly below: any syntax that needs code
+  // generation rather than deletion (enums, parameter properties, namespaces)
+  // would type-check here and then crash at runtime. Better to fail in tsc.
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+
+    // No emit: the runtime strips types itself.
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "exactOptionalPropertyTypes": true,
+
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"]
+}

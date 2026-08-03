@@ -1,0 +1,40 @@
+.lowStockHeading {
+    margin: 0 0 14px;
+    color: var(--color-warn-text);
+}
+
+/* Cards are a fixed 196px and wrap: the row is a glance at what is running out,
+   not a layout that stretches to fill whatever space is going. */
+.lowStockStrip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 40px;
+}
+
+/* The one card in the app that is not white — amber, so a thinning shelf is
+   visible without reading a word of it. */
+.lowStockCard {
+    width: 196px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+    background: var(--color-warn-card-bg);
+    border-color: var(--color-warn-card-border);
+}
+
+.lowStockName {
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.lowStockQty {
+    font-size: 13px;
+}
+
+.lowStockMin {
+    font-size: 11.5px;
+    color: var(--color-text-muted);
+}

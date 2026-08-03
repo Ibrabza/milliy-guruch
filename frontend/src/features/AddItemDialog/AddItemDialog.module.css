@@ -1,0 +1,16 @@
+/* The type picker and its "add a type" button share one row. */
+.typeRow {
+    display: flex;
+    gap: 8px;
+}
+
+/* Square-ish and accent-coloured: it adds to the list beside it rather than
+   acting on the dialog, so it reads as part of the field, not as an action. */
+.addType {
+    flex: none;
+    width: 44px;
+    padding: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--color-accent);
+}

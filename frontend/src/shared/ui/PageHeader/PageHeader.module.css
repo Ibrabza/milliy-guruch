@@ -1,0 +1,46 @@
+.back {
+    margin-bottom: 20px;
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 28px;
+}
+
+/* Detail pages carry a subtitle under the title, so the row above it tightens
+   up and the subtitle supplies the remaining space. */
+.tight {
+    margin-bottom: 8px;
+}
+
+.titleGroup {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.title {
+    margin: 0;
+}
+
+.actions {
+    display: flex;
+    gap: 10px;
+    flex: none;
+}
+
+.subtitle {
+    color: var(--color-text-muted);
+    font-size: 14px;
+    margin-bottom: 24px;
+}
+
+.sectionTitle {
+    font-size: 16px;
+    font-weight: 800;
+    margin: 0 0 14px;
+}

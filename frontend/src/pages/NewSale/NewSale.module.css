@@ -1,0 +1,64 @@
+.clientRow {
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+    max-width: 520px;
+    margin-bottom: 26px;
+}
+
+.clientField {
+    flex: 1;
+}
+
+.addRow {
+    margin-top: 14px;
+}
+
+/* Column widths for the line-item table. The item picker takes what is left. */
+.itemCell {
+    min-width: 200px;
+}
+
+.qtyCell {
+    width: 140px;
+}
+
+.priceCell {
+    width: 160px;
+}
+
+.removeCell {
+    width: 70px;
+}
+
+.summary {
+    max-width: 420px;
+    margin-top: 30px;
+    padding: 24px;
+    gap: 16px;
+}
+
+.summaryLine {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 14px;
+}
+
+.summaryLabel {
+    font-size: 13px;
+    color: var(--color-text-muted);
+}
+
+.grandTotal {
+    font-size: 20px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+/* What is left unpaid becomes debt, so it is coloured like debt everywhere else. */
+.remainder {
+    font-weight: 700;
+    color: var(--color-danger);
+    font-variant-numeric: tabular-nums;
+}

@@ -1,0 +1,92 @@
+.button {
+    display: inline-flex;
+    flex-direction: row;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 18px;
+    border-radius: var(--radius-md);
+    border: 1px solid transparent;
+    outline: none;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.button svg {
+    display: block;
+    flex: none;
+}
+
+/* The one filled control in the system. */
+.primary {
+    color: #fff;
+    background-color: var(--color-accent);
+    box-shadow: var(--shadow-button);
+}
+
+.primary:hover:not(:disabled) {
+    background-color: var(--color-accent-hover);
+}
+
+.primary:active:not(:disabled) {
+    background-color: var(--color-accent-active);
+}
+
+.secondary {
+    color: var(--color-text);
+    background-color: var(--color-surface);
+    border-color: var(--color-border-strong);
+}
+
+.secondary:hover:not(:disabled) {
+    background-color: var(--color-row-hover);
+    border-color: var(--color-border-hover);
+}
+
+/* Back links. Flush to the left margin, so the arrow lines up with the page
+   title beneath it rather than sitting inset by a button's padding. */
+.ghost {
+    color: var(--color-text-secondary);
+    background-color: transparent;
+    padding: 8px 0;
+    gap: 6px;
+}
+
+.ghost:hover:not(:disabled) {
+    color: var(--color-text);
+}
+
+/* Square control for a lone icon — the remove-row button in a table cell. */
+.icon {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    gap: 0;
+    border-radius: var(--radius-sm);
+    color: var(--color-text-muted);
+    background-color: var(--color-surface);
+    border-color: var(--color-border);
+}
+
+.icon:hover:not(:disabled) {
+    color: var(--color-text);
+    border-color: var(--color-border-hover);
+}
+
+/* Full-width form submits carry a little more weight and height than the
+   buttons that sit in a page header. */
+.block {
+    width: 100%;
+    padding: 12px 18px;
+    font-size: 14.5px;
+    font-weight: 700;
+}
