@@ -4,12 +4,40 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="8c2ff80a-0eaf-4242-be24-2113c997e3c2" name="Changes" comment="" />
+    <list default="true" id="8c2ff80a-0eaf-4242-be24-2113c997e3c2" name="Changes" comment="">
+      <change afterPath="$PROJECT_DIR$/docker-compose.yml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/api/src/schemas/wholesale.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/schemas/wholesale.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/pages/NewSale/NewSale.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/NewSale/NewSale.module.css" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/frontend/src/pages/NewSale/NewSale.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/NewSale/NewSale.tsx" afterDir="false" />
+    </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
     <option name="LAST_RESOLUTION" value="IGNORE" />
   </component>
+  <component name="FileTemplateManagerImpl">
+    <option name="RECENT_TEMPLATES">
+      <list>
+        <option value="TypeScript JSX File" />
+        <option value="CSS File" />
+      </list>
+    </option>
+  </component>
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="GitHubPullRequestSearchHistory"><![CDATA[{
+  "lastFilter": {
+    "state": "OPEN",
+    "assignee": "Ibrabza"
+  }
+}]]></component>
+  <component name="GithubPullRequestsUISettings"><![CDATA[{
+  "selectedUrlAndAccountId": {
+    "url": "git@github.com:Ibrabza/milliy-guruch.git",
+    "accountId": "febe18ec-da2f-44d7-a13c-542a41c5b643"
+  }
+}]]></component>
   <component name="ProjectColorInfo">{
   &quot;associatedIndex&quot;: 5
 }</component>
@@ -25,18 +53,31 @@
     "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
     "RunOnceActivity.typescript.service.memoryLimit.init": "true",
     "com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1": "true",
+    "git-widget-placeholder": "main",
     "junie.onboarding.icon.badge.shown": "true",
+    "last_opened_file_path": "/Users/abzal/Desktop/milliy-guruch",
+    "list.type.of.created.stylesheet": "CSS",
     "node.js.detected.package.eslint": "true",
     "node.js.detected.package.tslint": "true",
     "node.js.selected.package.eslint": "(autodetect)",
     "node.js.selected.package.tslint": "(autodetect)",
     "nodejs_interpreter_path": "node",
     "nodejs_package_manager_path": "npm",
+    "settings.editor.selected.configurable": "settings.javascript.prettier",
     "to.speed.mode.migration.done": "true",
-    "ts.external.directory.path": "/Users/abzal/Desktop/milliy-guruch/frontend/node_modules/typescript/lib",
+    "ts.external.directory.path": "/Users/abzal/Applications/WebStorm.app/Contents/plugins/javascript-plugin/jsLanguageServicesImpl/external",
     "vue.rearranger.settings.migration": "true"
   }
 }]]></component>
+  <component name="RecentsManager">
+    <key name="CopyFile.RECENT_KEYS">
+      <recent name="$PROJECT_DIR$" />
+    </key>
+    <key name="MoveFile.RECENT_KEYS">
+      <recent name="$PROJECT_DIR$/frontend/src/pages/AppLayout" />
+      <recent name="$PROJECT_DIR$/frontend/src/pages/Home" />
+    </key>
+  </component>
   <component name="RunManager">
     <configuration name="npm dev" type="js.build_tools.npm">
       <package-json value="$PROJECT_DIR$/package.json" />
@@ -65,10 +106,22 @@
       <updated>1785059273659</updated>
       <workItem from="1785059275390" duration="152000" />
       <workItem from="1785059444959" duration="6116000" />
+      <workItem from="1785656861540" duration="15589000" />
     </task>
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
     <option name="version" value="3" />
+    <option name="exactExcludedFiles">
+      <list>
+        <option value="$PROJECT_DIR$/api/src/db/migrate.js" />
+        <option value="$PROJECT_DIR$/api/src/db/pool.js" />
+        <option value="$PROJECT_DIR$/api/src/config/env.js" />
+        <option value="$PROJECT_DIR$/api/src/controllers/userController.js" />
+        <option value="$PROJECT_DIR$/api/src/routes/index.js" />
+        <option value="$PROJECT_DIR$/api/src/routes/userRoutes.js" />
+        <option value="$PROJECT_DIR$/api/src/middleware/errorHandler.js" />
+      </list>
+    </option>
   </component>
 </project>

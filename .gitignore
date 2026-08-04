@@ -1,0 +1,7 @@
+# Compose interpolation secrets. This file is the only place the production
+# database password and session secret live in plaintext -- keep it off git and
+# out of the images (see api/.dockerignore).
+.env
+.env.local
+
+.DS_Store

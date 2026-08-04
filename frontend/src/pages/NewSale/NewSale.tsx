@@ -62,20 +62,39 @@ function NewSale() {
     });
   };
 
-  const validLines: SaleLine[] = rows
-    .filter((row) => row.itemId !== '' && parseNumber(row.qty) > 0 && parseNumber(row.price) >= 0)
-    .map((row) => ({
-      itemId: row.itemId,
-      qty: parseNumber(row.qty),
-      price: parseNumber(row.price),
-    }));
+  /**
+   * A row is only a sale line once it names an item and carries a positive
+   * quantity *and* a positive price.
+   *
+   * The price test is `> 0`, not `>= 0`, and that is the whole point: an empty
+   * box parses to 0 (Number('') === 0), and an item that has never been priced
+   * starts at 0 and pre-fills that here. Accepting zero meant the goods shipped,
+   * the sale totalled nothing, and the client's Долг never moved.
+   */
+  const isComplete = (row: DraftRow): boolean =>
+    row.itemId !== '' && parseNumber(row.qty) > 0 && parseNumber(row.price) > 0;
+
+  /** An untouched row is not an error -- the form always keeps one spare. */
+  const isBlank = (row: DraftRow): boolean =>
+    row.itemId === '' && row.qty.trim() === '' && row.price.trim() === '';
+
+  const validLines: SaleLine[] = rows.filter(isComplete).map((row) => ({
+    itemId: row.itemId,
+    qty: parseNumber(row.qty),
+    price: parseNumber(row.price),
+  }));
+
+  // A half-filled row blocks the sale rather than being quietly dropped from
+  // it. Silently discarding it would post a sale the seller believed included
+  // that line, and they would find out from the stock figures a week later.
+  const hasIncompleteRow = rows.some((row) => !isBlank(row) && !isComplete(row));
 
   const grandTotal = validLines.reduce((sum, line) => sum + line.qty * line.price, 0);
   // Handing over more than the sale is worth does not create a credit here, so
   // the payment is capped at the total and the remainder floors at zero.
   const paidValue = Math.min(parseNumber(paidNow), grandTotal);
   const remainder = Math.max(grandTotal - paidValue, 0);
-  const canSubmit = clientId !== '' && validLines.length > 0 && !saving;
+  const canSubmit = clientId !== '' && validLines.length > 0 && !hasIncompleteRow && !saving;
 
   const submit = async () => {
     if (!canSubmit) return;
@@ -194,6 +213,14 @@ function NewSale() {
           <span className={styles.summaryLabel}>Остаток (в долг)</span>
           <span className={styles.remainder}>{formatMoney(remainder)}</span>
         </div>
+
+        {/* A disabled button with no reason beside it is the thing people file
+            bugs about. Say which row is holding the sale up. */}
+        {hasIncompleteRow && (
+          <p className={styles.hint} role="status">
+            Заполните товар, количество и цену в каждой строке. Цена должна быть больше нуля.
+          </p>
+        )}
 
         <Button
           type="primary"

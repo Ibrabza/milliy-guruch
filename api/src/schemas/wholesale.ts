@@ -31,6 +31,26 @@ const quantity = z
   .finite({ message: 'Количество должно быть числом' })
   .positive({ message: 'Количество должно быть больше нуля' });
 
+/**
+ * A price goods actually change hands at, which must be above zero.
+ *
+ * `money` above allows zero because an *amount tendered* of zero is meaningful:
+ * the client paid nothing today. A unit price of zero is not. It means stock
+ * leaves the warehouse and no debt is created -- the sale totals zero, so the
+ * client's Долг stays zero and the goods are simply gone.
+ *
+ * That is almost never deliberate. The counter's form turns an empty price box
+ * into 0 (Number('') === 0) and an item that has never been priced starts at 0,
+ * so without this the two commonest mistakes in the application both ship stock
+ * for free and leave nothing to chase.
+ *
+ * A genuine giveaway is a write-off, which has its own document and says so.
+ */
+const unitPrice = z
+  .number()
+  .finite({ message: 'Цена должна быть числом' })
+  .positive({ message: 'Укажите цену больше нуля' });
+
 export const itemIdParams = idParams('Item id');
 export const clientIdParams = idParams('Client id');
 
@@ -72,7 +92,8 @@ export const createSaleSchema = z.object({
       z.object({
         itemId: idField('Item id'),
         qty: quantity,
-        price: money,
+        // Not `money`: a zero unit price ships the goods and creates no debt.
+        price: unitPrice,
       }),
     )
     // An order with no lines is not a sale; the database would accept the
