@@ -28,7 +28,7 @@ by `npm run db:migrate`.
 
 | Table | Purpose |
 | --- | --- |
-| `users` | Operators. Exactly one of two roles (see below). Never deleted — deactivated via `is_active`, because every document's `created_by` points here forever. Carries `password_hash` (argon2id) and `last_login_at`. |
+| `users` | Operators. Exactly one of two roles, plus the `is_root` permission that gates editing and deleting posted records (see below). Never deleted — deactivated via `is_active`, because every document's `created_by` points here forever. Carries `password_hash` (argon2id) and `last_login_at`. |
 | `session` | Server-side login sessions (`express-session` / `connect-pg-simple`). Deleting a row revokes that login immediately — see §13. |
 | `warehouses` | Physical stock locations. |
 | `product_categories` | Self-referencing tree (`parent_id`). |
@@ -295,6 +295,20 @@ join. Adding a third role means altering the enum, which is the intended frictio
 `role` defaults to `accountant`, so `root_admin` is only ever granted
 deliberately.
 
+**One permission sits beside the role: `users.is_root`** (migration `0016`). It
+gates every edit and delete of a record that already exists — a posted sale, a
+delivery, a warehouse, a client — and is separate from the role because the two
+answer different questions. `role` is "what job does this person do"; `is_root`
+is "may they change what has already been recorded". Splitting them lets an
+administrator maintain users and the catalogue without being able to rewrite the
+books, and gives the client one boolean to render against.
+
+It is a *narrowing* of `root_admin`, never a route around it:
+`CHECK (is_root = false OR role = 'root_admin')`. A new `root_admin` gets it by
+default; demoting one clears it. This is still not an ACL table — it is one
+boolean column, and adding a second permission should be resisted on the same
+grounds as adding a third role.
+
 **"Including deletions" is a permission, not an override of integrity.** A
 `root_admin` still cannot hard-delete a product or customer that appears in
 history, cannot delete a posted document, and cannot touch `stock_movements` —
@@ -303,6 +317,12 @@ triggers in `0005`. They apply to every role equally, because they protect the
 correctness of the ledger rather than anybody's authority over it. What
 `root_admin` gets is the right to *soft* delete (set `deleted_at`), to delete
 draft documents, and to manage users.
+
+The same is true of the counter's "delete this sale" and "delete this delivery",
+which `is_root` unlocks: neither removes anything. Both post a compensating
+`inventory_adjustment` — the document `0010` exists for exactly this — and then
+mark the original so the counter stops listing it (`sales_orders.status =
+'cancelled'`, `goods_receipt_lines.voided_at`). The ledger only ever grows.
 
 There is no index on `role`: with two values on a small table the planner would
 never choose one.
@@ -322,8 +342,8 @@ express this (it spans rows); if you want it enforced in the database it needs a
 statement-level trigger on `users`.
 
 This is now guarded in `src/services/userService.ts`, though by a narrower rule
-than "count the admins": a `root_admin` may not change **their own** role or
-deactivate **themselves**. Since nobody else can remove the last one either
+than "count the admins": a `root_admin` may not change **their own** role,
+revoke **their own** `is_root`, or deactivate **themselves**. Since nobody else can remove the last one either
 (only a `root_admin` may edit users, and there is only one left), at least one
 active administrator always survives — without a count, and therefore without
 the race a count would have between checking and updating.

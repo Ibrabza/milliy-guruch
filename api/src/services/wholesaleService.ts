@@ -8,6 +8,7 @@
  * stock_balances itself.
  */
 
+import { Decimal } from 'decimal.js';
 import type { PoolClient } from 'pg';
 
 import { query, withTransaction } from '../db/pool.ts';
@@ -32,10 +33,22 @@ import type {
   CreateItemTypeInput,
   CreatePaymentInput,
   CreateSaleInput,
-  UpdateItemMinQtyInput,
+  UpdateClientInput,
+  UpdateIncomeInput,
+  UpdateItemInput,
+  UpdateItemTypeInput,
+  UpdatePaymentInput,
+  UpdateSaleInput,
 } from '../schemas/wholesale.ts';
+import { deleteOrSoftDelete, type DeleteOutcome } from './deletion.ts';
+import { isPgError, translateDeleteRestriction, UNIQUE_VIOLATION } from './pgErrors.ts';
 import { InsufficientStockError, UnknownProductError } from './stockErrors.ts';
-import { recordReceipt, recordShipment } from './stockService.ts';
+import {
+  getStockLevel,
+  recordAdjustment,
+  recordReceipt,
+  recordShipment,
+} from './stockService.ts';
 
 /**
  * The stock service raises typed domain errors rather than HTTP ones, on the
@@ -205,11 +218,15 @@ export async function listIncomes(): Promise<Income[]> {
     unit_cost: string;
     received_at: Date;
   }>(
+    // voided_at IS NULL: a delivery a root user withdrew has had its stock
+    // reversed by a compensating adjustment, so listing it would explain a
+    // stock level that no longer exists. The row and its movements stay --
+    // see migrations/0016_root_permission.sql.
     `SELECT l.id, l.product_id, l.quantity, l.unit_cost,
             COALESCE(r.received_at, r.posted_at, r.created_at) AS received_at
        FROM goods_receipt_lines l
        JOIN goods_receipts r ON r.id = l.goods_receipt_id
-      WHERE r.status = 'posted'
+      WHERE r.status = 'posted' AND l.voided_at IS NULL
       ORDER BY received_at DESC, l.id DESC`,
   );
 
@@ -341,21 +358,6 @@ export async function createItem(input: CreateItemInput): Promise<Item> {
     );
     return toItem(first(rows, 'item'));
   });
-}
-
-export async function updateItemMinQty(input: UpdateItemMinQtyInput): Promise<Item> {
-  const { rows } = await query<ItemRow>(
-    `UPDATE products p
-        SET reorder_point = $2
-      WHERE p.id = $1 AND p.deleted_at IS NULL
-      RETURNING p.id, p.name, p.category_id, p.unit_of_measure, p.base_price, p.reorder_point,
-                COALESCE((SELECT SUM(b.quantity) FROM stock_balances b
-                           WHERE b.product_id = p.id), 0) AS quantity`,
-    [input.itemId, input.minQty],
-  );
-
-  if (rows.length === 0) throw notFound('Товар не найден');
-  return toItem(first(rows, 'item'));
 }
 
 /**
@@ -582,4 +584,789 @@ export async function createPayment(
     amount: toNumber(created.amount),
     date: toIsoDate(created.paid_on),
   };
+}
+
+/* ── edits and deletions ──────────────────────────────────────────────────
+   Everything below is reachable only with the root permission (requireRoot in
+   src/routes/wholesaleRoutes.ts). That gate is the whole reason this section
+   exists as a section: the counter's day job is to *add* to the ledger, and
+   changing or removing something already recorded is a different act with
+   different consequences, done by a different person.
+
+   ## The one rule these all obey
+
+   Stock never moves by editing history. `stock_movements` is append-only and
+   defends itself with a trigger (0005), documents that have produced movements
+   refuse to be deleted (0011), and both of those are correct: the goods really
+   did move and the ledger really did say so.
+
+   So a correction is a *new, opposing movement* on an inventory_adjustment --
+   the document the schema provides for exactly this ("the sanctioned way to fix
+   a bad posting in an append-only ledger", 0010). What changes about the
+   original is only whether the counter still lists it:
+
+     income  -> goods_receipt_lines.voided_at is set; the receipt stays posted
+     sale    -> sales_orders.status becomes 'cancelled'; the shipment stays posted
+
+   A reversal can therefore fail, and failing is right: withdrawing a delivery
+   whose goods have already been sold would drive the balance negative, so it
+   comes back as a 409 naming what is actually on the shelf.
+   ───────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Post one inventory_adjustment carrying the difference between what the ledger
+ * says and what it should have said.
+ *
+ * `deltas` is signed and keyed by product: positive puts stock back (a sale was
+ * removed), negative takes it away (a delivery was withdrawn). Zero entries are
+ * dropped rather than written -- `inventory_adjustment_lines` has
+ * CHECK (counted_quantity <> system_quantity) precisely because a line that
+ * corrects nothing is noise in the audit trail.
+ *
+ * Both directions may appear in one call, and both then hang off the same
+ * document: editing a sale from 10 kg of rice to 8 kg of rice and 3 of sugar is
+ * one correction, not two, and the two movements should be readable as such.
+ */
+async function postCorrection(
+  tx: PoolClient,
+  args: {
+    warehouseId: string;
+    userId: string;
+    reason: string;
+    deltas: Map<string, Decimal>;
+  },
+): Promise<void> {
+  const changes = [...args.deltas]
+    .map(([productId, delta]) => ({ productId, delta }))
+    .filter(({ delta }) => !delta.isZero());
+
+  if (changes.length === 0) return;
+
+  // The balance as it stands *now*, captured before anything moves: it is what
+  // inventory_adjustment_lines.system_quantity means, and what makes the
+  // variance on the document reproducible after later movements.
+  const systems = new Map<string, Decimal>();
+  for (const { productId } of changes) {
+    const level = await getStockLevel(tx, { productId, warehouseId: args.warehouseId });
+    systems.set(productId, new Decimal(level.quantity));
+  }
+
+  // Checked here rather than left to the outbound path so the message names the
+  // shelf rather than a constraint. recordAdjustment re-checks under the row
+  // lock regardless -- this is the readable error, not the safe one.
+  for (const { productId, delta } of changes) {
+    const system = systems.get(productId) ?? new Decimal(0);
+    if (system.plus(delta).isNegative()) {
+      throw conflict(
+        `Недостаточно товара на складе для отмены: требуется ${delta.abs().toString()}, ` +
+          `доступно ${system.toString()}`,
+        'items',
+      );
+    }
+  }
+
+  const document = await tx.query<{ id: string }>(
+    `INSERT INTO inventory_adjustments (warehouse_id, status, reason, counted_at,
+                                        created_by, approved_by, posted_by, posted_at)
+     VALUES ($1, 'posted', $2, now(), $3, $3, $3, now())
+     RETURNING id`,
+    [args.warehouseId, args.reason, args.userId],
+  );
+  const adjustmentId = first(document.rows, 'inventory adjustment').id;
+
+  for (const [index, { productId, delta }] of changes.entries()) {
+    const system = systems.get(productId) ?? new Decimal(0);
+    await tx.query(
+      `INSERT INTO inventory_adjustment_lines (inventory_adjustment_id, line_number,
+                                               product_id, counted_quantity, system_quantity)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [adjustmentId, index + 1, productId, system.plus(delta).toString(), system.toString()],
+    );
+  }
+
+  const ref = { type: 'adjustment' as const, id: adjustmentId };
+
+  for (const direction of ['increase', 'decrease'] as const) {
+    const items = changes
+      .filter(({ delta }) => (direction === 'increase' ? delta.isPositive() : delta.isNegative()))
+      .map(({ productId, delta }) => ({ productId, quantity: delta.abs().toString() }));
+
+    if (items.length === 0) continue;
+
+    try {
+      await recordAdjustment(tx, {
+        items,
+        warehouseId: args.warehouseId,
+        userId: args.userId,
+        ref,
+        direction,
+      });
+    } catch (cause) {
+      translateStockError(cause);
+    }
+  }
+}
+
+/**
+ * Re-point an item's price at the most recent delivery that still stands.
+ *
+ * `createIncome` sets base_price from the delivery being recorded, so editing
+ * or withdrawing one leaves the price describing something that no longer
+ * exists. Recomputing from the surviving deliveries keeps the rule the counter
+ * was built on -- "the price is what the last delivery cost" -- true after a
+ * correction as well as after a posting.
+ *
+ * An item whose every delivery has been withdrawn goes back to zero, which is
+ * where createItem starts it: nothing has ever been bought, so nothing is known
+ * about what it costs. Note that this overwrites a price set by hand through
+ * PATCH /items/:id, which is the price of having one field mean two things.
+ */
+async function repriceFromLatestIncome(tx: PoolClient, productId: string): Promise<void> {
+  await tx.query(
+    `UPDATE products p
+        SET base_price   = COALESCE($2::numeric, 0),
+            default_cost = COALESCE($2::numeric, 0)
+      WHERE p.id = $1`,
+    [
+      productId,
+      (
+        await tx.query<{ unit_cost: string }>(
+          `SELECT l.unit_cost
+             FROM goods_receipt_lines l
+             JOIN goods_receipts r ON r.id = l.goods_receipt_id
+            WHERE l.product_id = $1 AND l.voided_at IS NULL AND r.status = 'posted'
+            ORDER BY COALESCE(r.received_at, r.posted_at, r.created_at) DESC, l.id DESC
+            LIMIT 1`,
+          [productId],
+        )
+      ).rows[0]?.unit_cost ?? null,
+    ],
+  );
+}
+
+/** One item, re-read after a correction moved its stock or changed its price. */
+async function readItem(tx: PoolClient, productId: string): Promise<Item> {
+  const { rows } = await tx.query<ItemRow>(
+    `SELECT p.id, p.name, p.category_id, p.unit_of_measure, p.base_price, p.reorder_point,
+            COALESCE((SELECT SUM(b.quantity) FROM stock_balances b
+                       WHERE b.product_id = p.id), 0) AS quantity
+       FROM products p
+      WHERE p.id = $1`,
+    [productId],
+  );
+
+  if (rows.length === 0) throw notFound('Товар не найден');
+  return toItem(first(rows, 'item'));
+}
+
+/** Several of them, in the order the caller asked for. */
+async function readItems(tx: PoolClient, productIds: string[]): Promise<Item[]> {
+  const unique = [...new Set(productIds)];
+  const items: Item[] = [];
+  for (const id of unique) {
+    items.push(await readItem(tx, id));
+  }
+  return items;
+}
+
+/* ── item types ───────────────────────────────────────────────────────── */
+
+export async function updateItemType(id: string, input: UpdateItemTypeInput): Promise<ItemType> {
+  try {
+    const { rows } = await query<ItemType>(
+      `UPDATE product_categories SET name = $2 WHERE id = $1 RETURNING id, name`,
+      [id, input.name],
+    );
+
+    if (rows.length === 0) throw notFound('Тип товара не найден');
+    return first(rows, 'item type');
+  } catch (err) {
+    if (isPgError(err, UNIQUE_VIOLATION)) {
+      throw conflict('Тип товара с таким названием уже существует', 'name');
+    }
+    throw err;
+  }
+}
+
+/**
+ * Types are reference data with no soft-delete column, so this is a real
+ * DELETE. Products point at them ON DELETE RESTRICT, which is what turns
+ * "delete a type that is in use" into a 409 rather than a cascade that would
+ * take the catalogue with it.
+ */
+export async function deleteItemType(id: string): Promise<void> {
+  try {
+    const { rowCount } = await query(`DELETE FROM product_categories WHERE id = $1`, [id]);
+    if (rowCount === 0) throw notFound('Тип товара не найден');
+  } catch (err) {
+    translateDeleteRestriction(err, 'Этот тип используется товарами и не может быть удалён');
+  }
+}
+
+/* ── items ────────────────────────────────────────────────────────────── */
+
+/**
+ * Rename an item, re-file it under another type, move its low-stock threshold,
+ * or set its price by hand.
+ *
+ * The threshold used to be the only editable field and was open to everyone.
+ * It is behind the root permission now along with the rest -- one rule for
+ * "changing a record that exists" is easier to reason about, and to explain to
+ * whoever is being told they cannot do it, than a per-field carve-out.
+ */
+export async function updateItem(id: string, input: UpdateItemInput): Promise<Item> {
+  return withTransaction(async (tx) => {
+    if (input.typeId !== undefined) {
+      const category = await tx.query(`SELECT 1 FROM product_categories WHERE id = $1`, [
+        input.typeId,
+      ]);
+      if (category.rowCount === 0) {
+        throw badRequest('Указанный тип товара не найден');
+      }
+    }
+
+    const sets: string[] = [];
+    const values: unknown[] = [id];
+
+    const push = (column: string, value: unknown): void => {
+      values.push(value);
+      sets.push(`${column} = $${values.length}`);
+    };
+
+    if (input.name !== undefined) push('name', input.name);
+    if (input.typeId !== undefined) push('category_id', input.typeId);
+    if (input.minQty !== undefined) push('reorder_point', input.minQty);
+    // Both, as createIncome does: base_price is what a sale is pre-filled with
+    // and default_cost is what valuation reads, and letting them drift apart
+    // through this endpoint would be a silent second meaning for one input.
+    if (input.price !== undefined) {
+      push('base_price', input.price);
+      push('default_cost', input.price);
+    }
+
+    // Guaranteed non-empty by the schema's refine(), but an empty SET is a
+    // syntax error rather than a no-op, so it is not left to chance.
+    if (sets.length === 0) throw badRequest('Нечего обновлять');
+
+    const { rowCount } = await tx.query(
+      `UPDATE products SET ${sets.join(', ')} WHERE id = $1 AND deleted_at IS NULL`,
+      values,
+    );
+
+    if (rowCount === 0) throw notFound('Товар не найден');
+    return readItem(tx, id);
+  });
+}
+
+/**
+ * Delete an item, or retire it if anything ever referenced it.
+ *
+ * The same rule the rest of the catalogue uses (see src/services/deletion.ts):
+ * an item nobody has ever bought or sold is removed outright, and one that
+ * appears on a document keeps existing so the document stays readable -- it
+ * simply stops being listed. Its stock is not written off; that is a write-off,
+ * which is a different statement about the world.
+ */
+export async function deleteItem(id: string): Promise<DeleteOutcome> {
+  return deleteOrSoftDelete('products', id);
+}
+
+/* ── clients ──────────────────────────────────────────────────────────── */
+
+export async function updateClient(id: string, input: UpdateClientInput): Promise<Client> {
+  const sets: string[] = [];
+  const values: unknown[] = [id];
+
+  if (input.name !== undefined) {
+    values.push(input.name);
+    sets.push(`name = $${values.length}`);
+  }
+  if (input.phone !== undefined) {
+    values.push(input.phone);
+    sets.push(`phone = $${values.length}`);
+  }
+
+  if (sets.length === 0) throw badRequest('Нечего обновлять');
+
+  const { rows } = await query<{ id: string; name: string; phone: string | null }>(
+    `UPDATE customers SET ${sets.join(', ')}
+      WHERE id = $1 AND deleted_at IS NULL
+      RETURNING id, name, phone`,
+    values,
+  );
+
+  if (rows.length === 0) throw notFound('Клиент не найден');
+  const updated = first(rows, 'client');
+  return { id: updated.id, name: updated.name, phone: updated.phone ?? '' };
+}
+
+/**
+ * Delete a client, or retire one that has history.
+ *
+ * A client with sales or payments against them is soft deleted, which is the
+ * only defensible answer: their orders name them, their debt is computed from
+ * those orders, and a hard delete would either fail on the foreign key or take
+ * the accounting with it.
+ */
+export async function deleteClient(id: string): Promise<DeleteOutcome> {
+  return deleteOrSoftDelete('customers', id);
+}
+
+/* ── incomes ──────────────────────────────────────────────────────────── */
+
+interface IncomeRow {
+  line_id: string;
+  receipt_id: string;
+  product_id: string;
+  warehouse_id: string;
+  quantity: string;
+  unit_cost: string;
+  received_at: Date;
+}
+
+/**
+ * An income is one line of one posted receipt. Locked FOR UPDATE on the line so
+ * two concurrent corrections cannot both reverse the same delivery.
+ */
+async function loadIncome(tx: PoolClient, id: string): Promise<IncomeRow> {
+  const { rows } = await tx.query<IncomeRow>(
+    `SELECT l.id AS line_id, r.id AS receipt_id, l.product_id, r.warehouse_id,
+            l.quantity, l.unit_cost,
+            COALESCE(r.received_at, r.posted_at, r.created_at) AS received_at
+       FROM goods_receipt_lines l
+       JOIN goods_receipts r ON r.id = l.goods_receipt_id
+      WHERE l.id = $1 AND l.voided_at IS NULL AND r.status = 'posted'
+        FOR UPDATE OF l`,
+    [id],
+  );
+
+  if (rows.length === 0) throw notFound('Поступление не найдено');
+  return first(rows, 'income');
+}
+
+/**
+ * Change what a delivery says.
+ *
+ * A changed quantity is a stock correction and goes through an adjustment; a
+ * changed price or date is not, and rewrites the line and its receipt directly.
+ * The receipt itself stays posted throughout -- `document_protect_posted` (0011)
+ * freezes its warehouse and its status, not its date, and un-posting it is
+ * exactly the thing that must not happen.
+ */
+export async function updateIncome(
+  id: string,
+  input: UpdateIncomeInput,
+  userId: string,
+): Promise<{ income: Income; item: Item }> {
+  return withTransaction(async (tx) => {
+    const existing = await loadIncome(tx, id);
+
+    const oldQty = new Decimal(existing.quantity);
+    const newQty = input.qty === undefined ? oldQty : new Decimal(input.qty);
+    const newPrice = input.price === undefined ? new Decimal(existing.unit_cost) : new Decimal(input.price);
+    const newDate = input.date ?? toIsoDate(existing.received_at);
+
+    await postCorrection(tx, {
+      warehouseId: existing.warehouse_id,
+      userId,
+      reason: `Коррекция поступления №${existing.receipt_id}`,
+      deltas: new Map([[existing.product_id, newQty.minus(oldQty)]]),
+    });
+
+    await tx.query(
+      `UPDATE goods_receipt_lines SET quantity = $2, unit_cost = $3 WHERE id = $1`,
+      [existing.line_id, newQty.toString(), newPrice.toString()],
+    );
+
+    if (input.date !== undefined) {
+      await tx.query(`UPDATE goods_receipts SET received_at = $2 WHERE id = $1`, [
+        existing.receipt_id,
+        newDate,
+      ]);
+    }
+
+    await repriceFromLatestIncome(tx, existing.product_id);
+
+    return {
+      income: {
+        id: existing.line_id,
+        itemId: existing.product_id,
+        qty: newQty.toNumber(),
+        price: newPrice.toNumber(),
+        date: newDate,
+      },
+      item: await readItem(tx, existing.product_id),
+    };
+  });
+}
+
+/**
+ * Withdraw a delivery: reverse its stock and stop listing it.
+ *
+ * Fails with a 409 if the goods have since been sold -- there is nothing to
+ * take back off the shelf, and the honest answer is that this delivery cannot
+ * be un-recorded without first undoing what consumed it.
+ */
+export async function deleteIncome(id: string, userId: string): Promise<{ item: Item }> {
+  return withTransaction(async (tx) => {
+    const existing = await loadIncome(tx, id);
+
+    await postCorrection(tx, {
+      warehouseId: existing.warehouse_id,
+      userId,
+      reason: `Удаление поступления №${existing.receipt_id}`,
+      deltas: new Map([[existing.product_id, new Decimal(existing.quantity).negated()]]),
+    });
+
+    await tx.query(
+      `UPDATE goods_receipt_lines SET voided_at = now(), voided_by = $2 WHERE id = $1`,
+      [existing.line_id, userId],
+    );
+
+    await repriceFromLatestIncome(tx, existing.product_id);
+
+    return { item: await readItem(tx, existing.product_id) };
+  });
+}
+
+/* ── sales ────────────────────────────────────────────────────────────── */
+
+interface SaleRow {
+  id: string;
+  customer_id: string;
+  warehouse_id: string;
+  order_date: Date;
+}
+
+interface SaleLineRow {
+  product_id: string;
+  quantity: string;
+  unit_price: string;
+}
+
+async function loadSale(
+  tx: PoolClient,
+  id: string,
+): Promise<{ order: SaleRow; lines: SaleLineRow[]; shipmentId: string | null }> {
+  const { rows } = await tx.query<SaleRow>(
+    `SELECT id, customer_id, warehouse_id, order_date
+       FROM sales_orders
+      WHERE id = $1 AND status <> 'cancelled'
+        FOR UPDATE`,
+    [id],
+  );
+
+  if (rows.length === 0) throw notFound('Продажа не найдена');
+  const order = first(rows, 'sale');
+
+  const lines = await tx.query<SaleLineRow>(
+    `SELECT product_id, quantity, unit_price
+       FROM sales_order_lines
+      WHERE sales_order_id = $1
+      ORDER BY line_number`,
+    [id],
+  );
+
+  // The counter writes exactly one shipment per sale, in the same transaction
+  // as the order. Anything else came from outside these screens.
+  const shipment = await tx.query<{ id: string }>(
+    `SELECT id FROM shipments WHERE sales_order_id = $1 ORDER BY id LIMIT 1`,
+    [id],
+  );
+
+  return { order, lines: lines.rows, shipmentId: shipment.rows[0]?.id ?? null };
+}
+
+/** Quantity per product, summed -- a sale may name the same item on two lines. */
+function quantitiesByProduct(lines: { productId: string; qty: Decimal }[]): Map<string, Decimal> {
+  const totals = new Map<string, Decimal>();
+  for (const line of lines) {
+    totals.set(line.productId, (totals.get(line.productId) ?? new Decimal(0)).plus(line.qty));
+  }
+  return totals;
+}
+
+/**
+ * Edit a sale.
+ *
+ * The lines are replaced wholesale rather than merged (see the note on
+ * updateSaleSchema), and the stock difference between the old set and the new
+ * one is posted as a single correction. What that means concretely: reducing
+ * 10 kg to 8 puts 2 back on the shelf, adding a second item takes it off, and
+ * swapping one item for another does both at once, under one document.
+ *
+ * The order and shipment lines are then rewritten in place. The shipment
+ * *header* is not touched: it has movements against it and 0011 freezes it,
+ * which is why the correction had to be an adjustment in the first place.
+ */
+export async function updateSale(
+  id: string,
+  input: UpdateSaleInput,
+  userId: string,
+): Promise<{ sale: Sale; items: Item[] }> {
+  return withTransaction(async (tx) => {
+    const { order, lines, shipmentId } = await loadSale(tx, id);
+
+    if (input.clientId !== undefined) {
+      const customer = await tx.query(
+        `SELECT 1 FROM customers WHERE id = $1 AND deleted_at IS NULL`,
+        [input.clientId],
+      );
+      if (customer.rowCount === 0) throw notFound('Клиент не найден');
+    }
+
+    const clientId = input.clientId ?? order.customer_id;
+    const date = input.date ?? toIsoDate(order.order_date);
+    const newLines =
+      input.items ??
+      lines.map((line) => ({
+        itemId: line.product_id,
+        qty: toNumber(line.quantity),
+        price: toNumber(line.unit_price),
+      }));
+
+    if (input.items !== undefined) {
+      const before = quantitiesByProduct(
+        lines.map((line) => ({ productId: line.product_id, qty: new Decimal(line.quantity) })),
+      );
+      const after = quantitiesByProduct(
+        input.items.map((line) => ({ productId: line.itemId, qty: new Decimal(line.qty) })),
+      );
+
+      // Positive delta = the sale no longer takes this much, so it comes back.
+      const deltas = new Map<string, Decimal>();
+      for (const productId of new Set([...before.keys(), ...after.keys()])) {
+        const sold = before.get(productId) ?? new Decimal(0);
+        const nowSold = after.get(productId) ?? new Decimal(0);
+        deltas.set(productId, sold.minus(nowSold));
+      }
+
+      await postCorrection(tx, {
+        warehouseId: order.warehouse_id,
+        userId,
+        reason: `Коррекция продажи №${order.id}`,
+        deltas,
+      });
+
+      // Children first: shipment_lines point at sales_order_lines ON DELETE
+      // RESTRICT, and the trigger on them is what keeps shipped_quantity in
+      // step as they go.
+      if (shipmentId !== null) {
+        await tx.query(`DELETE FROM shipment_lines WHERE shipment_id = $1`, [shipmentId]);
+      }
+      await tx.query(`DELETE FROM sales_order_lines WHERE sales_order_id = $1`, [order.id]);
+
+      for (const [index, line] of input.items.entries()) {
+        const inserted = await tx.query<{ id: string }>(
+          `INSERT INTO sales_order_lines (sales_order_id, line_number, product_id, quantity, unit_price)
+           VALUES ($1, $2, $3, $4, $5)
+           RETURNING id`,
+          [order.id, index + 1, line.itemId, line.qty, line.price],
+        );
+
+        if (shipmentId !== null) {
+          await tx.query(
+            `INSERT INTO shipment_lines (shipment_id, sales_order_id, sales_order_line_id,
+                                         line_number, product_id, quantity, unit_price)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            [
+              shipmentId,
+              order.id,
+              first(inserted.rows, 'order line').id,
+              index + 1,
+              line.itemId,
+              line.qty,
+              line.price,
+            ],
+          );
+        }
+      }
+    }
+
+    if (input.clientId !== undefined || input.date !== undefined) {
+      await tx.query(`UPDATE sales_orders SET customer_id = $2, order_date = $3 WHERE id = $1`, [
+        order.id,
+        clientId,
+        date,
+      ]);
+
+      if (shipmentId !== null && input.date !== undefined) {
+        await tx.query(`UPDATE shipments SET shipped_at = $2 WHERE id = $1`, [shipmentId, date]);
+      }
+    }
+
+    // Money taken at the till belongs to the sale, so it moves with it: a
+    // re-pointed client or a corrected date that left the payment behind would
+    // put the cash on the wrong customer's balance.
+    const paidAtSale =
+      input.paidAtSale ??
+      toNumber(
+        (
+          await tx.query<{ total: string }>(
+            `SELECT COALESCE(SUM(amount), 0) AS total FROM customer_payments
+              WHERE sales_order_id = $1`,
+            [order.id],
+          )
+        ).rows[0]?.total,
+      );
+
+    await tx.query(`DELETE FROM customer_payments WHERE sales_order_id = $1`, [order.id]);
+
+    if (paidAtSale > 0) {
+      await tx.query(
+        `INSERT INTO customer_payments (customer_id, sales_order_id, amount, paid_on, created_by)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [clientId, order.id, paidAtSale, date, userId],
+      );
+    }
+
+    const touched = [...lines.map((line) => line.product_id), ...newLines.map((l) => l.itemId)];
+
+    return {
+      sale: {
+        id: order.id,
+        clientId,
+        date,
+        paidAtSale,
+        items: newLines.map((line) => ({
+          itemId: line.itemId,
+          qty: line.qty,
+          price: line.price,
+        })),
+      },
+      items: await readItems(tx, touched),
+    };
+  });
+}
+
+/**
+ * Delete a sale: put the goods back, drop what was paid at the till, and stop
+ * listing it.
+ *
+ * "Stop listing it" is `status = 'cancelled'`, which is what listSales already
+ * filters on. The order and its posted shipment both survive -- they are what
+ * the reversed movements are explained by, and 0011 would refuse to delete the
+ * shipment anyway.
+ *
+ * The till payment is deleted rather than kept: it was recorded as part of this
+ * sale, and leaving it behind would credit the client for a purchase that no
+ * longer exists. A payment the client made against their balance generally is
+ * a separate record and is untouched.
+ */
+export async function deleteSale(id: string, userId: string): Promise<{ items: Item[] }> {
+  return withTransaction(async (tx) => {
+    const { order, lines } = await loadSale(tx, id);
+
+    await postCorrection(tx, {
+      warehouseId: order.warehouse_id,
+      userId,
+      reason: `Удаление продажи №${order.id}`,
+      deltas: quantitiesByProduct(
+        lines.map((line) => ({ productId: line.product_id, qty: new Decimal(line.quantity) })),
+      ),
+    });
+
+    await tx.query(`DELETE FROM customer_payments WHERE sales_order_id = $1`, [order.id]);
+
+    await tx.query(
+      `UPDATE sales_orders SET status = 'cancelled', cancelled_at = now() WHERE id = $1`,
+      [order.id],
+    );
+
+    return { items: await readItems(tx, lines.map((line) => line.product_id)) };
+  });
+}
+
+/* ── payments ─────────────────────────────────────────────────────────── */
+
+/**
+ * Edit a payment made against a client's balance.
+ *
+ * Only standalone payments. Money handed over at the till carries a
+ * sales_order_id and is reported as that sale's `paidAtSale`; editing it here
+ * would change a sale from the wrong end, so it is refused with a 409 that says
+ * where to go instead.
+ */
+export async function updatePayment(id: string, input: UpdatePaymentInput): Promise<Payment> {
+  return withTransaction(async (tx) => {
+    const existing = await tx.query<{ sales_order_id: string | null }>(
+      `SELECT sales_order_id FROM customer_payments WHERE id = $1 FOR UPDATE`,
+      [id],
+    );
+
+    const row = existing.rows[0];
+    if (row === undefined) throw notFound('Платёж не найден');
+    if (row.sales_order_id !== null) {
+      throw conflict(
+        'Это оплата при продаже. Измените её через саму продажу',
+        'paidAtSale',
+      );
+    }
+
+    if (input.clientId !== undefined) {
+      const customer = await tx.query(
+        `SELECT 1 FROM customers WHERE id = $1 AND deleted_at IS NULL`,
+        [input.clientId],
+      );
+      if (customer.rowCount === 0) throw notFound('Клиент не найден');
+    }
+
+    const sets: string[] = [];
+    const values: unknown[] = [id];
+
+    const push = (column: string, value: unknown): void => {
+      values.push(value);
+      sets.push(`${column} = $${values.length}`);
+    };
+
+    if (input.clientId !== undefined) push('customer_id', input.clientId);
+    if (input.amount !== undefined) push('amount', input.amount);
+    if (input.date !== undefined) push('paid_on', input.date);
+
+    if (sets.length === 0) throw badRequest('Нечего обновлять');
+
+    const { rows } = await tx.query<{
+      id: string;
+      customer_id: string;
+      amount: string;
+      paid_on: Date;
+    }>(
+      `UPDATE customer_payments SET ${sets.join(', ')}
+        WHERE id = $1
+        RETURNING id, customer_id, amount, paid_on`,
+      values,
+    );
+
+    const updated = first(rows, 'payment');
+    return {
+      id: updated.id,
+      clientId: updated.customer_id,
+      amount: toNumber(updated.amount),
+      date: toIsoDate(updated.paid_on),
+    };
+  });
+}
+
+/**
+ * Delete a payment made against a client's balance.
+ *
+ * A real DELETE: unlike the stock ledger, customer_payments has no document
+ * hanging off it and nothing references a payment row, so there is no history
+ * to preserve by keeping it. The client's balance is a sum over these rows, so
+ * removing one is exactly "this payment never happened", which is what somebody
+ * correcting a mis-keyed entry means.
+ */
+export async function deletePayment(id: string): Promise<void> {
+  const { rows } = await query<{ sales_order_id: string | null }>(
+    `SELECT sales_order_id FROM customer_payments WHERE id = $1`,
+    [id],
+  );
+
+  const row = rows[0];
+  if (row === undefined) throw notFound('Платёж не найден');
+  if (row.sales_order_id !== null) {
+    throw conflict('Это оплата при продаже. Измените её через саму продажу', 'paidAtSale');
+  }
+
+  await query(`DELETE FROM customer_payments WHERE id = $1`, [id]);
 }

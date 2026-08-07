@@ -23,10 +23,33 @@ export interface PublicUser {
   email: string;
   full_name: string;
   role: Role;
+  /**
+   * The "root" permission -- may edit and delete records that have already been
+   * posted. See migrations/0016_root_permission.sql for why this is a column of
+   * its own rather than a synonym for `role === 'root_admin'`.
+   *
+   * Part of PublicUser (and so of GET /api/auth/me) because the client has to
+   * render against it: a screen that offers a delete button the server will
+   * refuse is worse than one that never offered it.
+   */
+  is_root: boolean;
   is_active: boolean;
   last_login_at: Date | null;
   created_at: Date;
   updated_at: Date;
+}
+
+/**
+ * The one question every destructive endpoint asks.
+ *
+ * A function rather than `user.is_root` at each call site so that the rule has
+ * one definition -- including the invariant that the permission only exists on
+ * a root_admin, which the database also enforces
+ * (users_is_root_requires_root_admin). If the two ever disagree, this is the
+ * side that fails closed.
+ */
+export function hasRootPermission(user: PublicUser): boolean {
+  return user.is_root && user.role === 'root_admin';
 }
 
 /**
@@ -51,6 +74,7 @@ export const PUBLIC_USER_COLUMNS = `
   email,
   full_name,
   role,
+  is_root,
   is_active,
   last_login_at,
   created_at,

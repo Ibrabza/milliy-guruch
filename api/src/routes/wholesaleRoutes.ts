@@ -7,20 +7,44 @@ import {
   createItemType,
   createPayment,
   createSale,
+  deleteClient,
+  deleteIncome,
+  deleteItem,
+  deleteItemType,
+  deletePayment,
+  deleteSale,
   getSnapshot,
+  updateClient,
+  updateIncome,
+  updateItem,
   updateItemMinQty,
+  updateItemType,
+  updatePayment,
+  updateSale,
 } from '../controllers/wholesaleController.ts';
 import { wrap } from '../middleware/asyncHandler.ts';
+import { requireRoot } from '../middleware/auth.ts';
 import { validate } from '../middleware/validate.ts';
 import {
+  clientIdParams,
   createClientSchema,
   createIncomeSchema,
   createItemSchema,
   createItemTypeSchema,
   createPaymentSchema,
   createSaleSchema,
+  incomeIdParams,
   itemIdParams,
+  itemTypeIdParams,
+  paymentIdParams,
+  saleIdParams,
+  updateClientSchema,
+  updateIncomeSchema,
   updateItemMinQtySchema,
+  updateItemSchema,
+  updateItemTypeSchema,
+  updatePaymentSchema,
+  updateSaleSchema,
 } from '../schemas/wholesale.ts';
 
 const router = Router();
@@ -30,37 +54,147 @@ const router = Router();
  * Who may do what
  * ---------------------------------------------------------------------------
  *
- * Authentication is already guaranteed by the gate in src/app.ts. No role check
- * is added on top, and that is deliberate: this is the day job. An accountant
+ * Authentication is already guaranteed by the gate in src/app.ts. What is added
+ * here is one line: *adding* to the ledger is the day job and open to everyone
+ * who can log in; *changing or removing* something already recorded needs the
+ * root permission.
+ *
+ * The first half is why no role check sits on the POSTs below. An accountant
  * who could not record a delivery, ring up a sale or take a payment could not
  * do the work the role exists for.
  *
- * The administrative acts remain elsewhere and remain root_admin-only —
- * warehouses, users, and the catalogue's structural edits. What an accountant
- * can do here is add to the ledger, never rewrite it: there is no update and no
- * delete on any document below, because a posted receipt or shipment is an
- * accounting record. Correcting one is a new document, not an edit.
+ * The second half is `requireRoot`, and it is a narrower thing than
+ * `requireRole('root_admin')` used elsewhere -- see
+ * migrations/0016_root_permission.sql. Correcting a posted document is not a
+ * smaller version of writing one: it moves stock in the opposite direction,
+ * re-prices items, and changes what a client owes for a purchase they have
+ * already taken away.
+ *
+ * What it does *not* do is rewrite history. Every edit and delete below leaves
+ * the original document and its ledger rows exactly where they were and posts a
+ * compensating inventory_adjustment; the record simply stops being listed. The
+ * mechanics are documented at the head of the edits section in
+ * src/services/wholesaleService.ts.
  */
+const rootOnly = requireRoot;
 
 router.get('/', wrap(getSnapshot));
 
+/* ── item types ───────────────────────────────────────────────────────── */
+
 router.post('/item-types', validate({ body: createItemTypeSchema }), wrap(createItemType));
+
+router.patch(
+  '/item-types/:id',
+  rootOnly,
+  validate({ params: itemTypeIdParams, body: updateItemTypeSchema }),
+  wrap(updateItemType),
+);
+
+router.delete(
+  '/item-types/:id',
+  rootOnly,
+  validate({ params: itemTypeIdParams }),
+  wrap(deleteItemType),
+);
+
+/* ── items ────────────────────────────────────────────────────────────── */
 
 router.post('/items', validate({ body: createItemSchema }), wrap(createItem));
 
-/** The low-stock threshold is a judgement call, and the one editable field. */
+/**
+ * The full edit: name, type, threshold and price. Root only.
+ *
+ * The unit is deliberately absent -- see the note on updateItemSchema.
+ */
 router.patch(
   '/items/:id',
+  rootOnly,
+  validate({ params: itemIdParams, body: updateItemSchema }),
+  wrap(updateItem),
+);
+
+/**
+ * The low-stock threshold on its own, open to anyone who can log in.
+ *
+ * The one carve-out from "editing needs the root permission", and it is a
+ * carve-out on purpose. `reorder_point` is not a record of anything that
+ * happened: it is a note to self about when to reorder, it appears on no
+ * document, and it changes as the season and the shelf do. Making an accountant
+ * find an administrator to say "warn me at 20 kg instead of 10" would be
+ * bureaucracy with no accounting behind it.
+ *
+ * Note the shape of the exception. It is a *separate route with its own schema*,
+ * not a conditional inside the route above -- "allow this if the body happens to
+ * contain only minQty" is the kind of guard that quietly widens the day somebody
+ * adds a field to updateItemSchema. Here, the set of things an accountant may
+ * write is the set of keys in updateItemMinQtySchema, and nothing else can
+ * reach this handler. Widening it means editing that schema, in a diff that
+ * says so.
+ */
+router.patch(
+  '/items/:id/min-qty',
   validate({ params: itemIdParams, body: updateItemMinQtySchema }),
   wrap(updateItemMinQty),
 );
 
+router.delete('/items/:id', rootOnly, validate({ params: itemIdParams }), wrap(deleteItem));
+
+/* ── incomes ──────────────────────────────────────────────────────────── */
+
 router.post('/incomes', validate({ body: createIncomeSchema }), wrap(createIncome));
+
+router.patch(
+  '/incomes/:id',
+  rootOnly,
+  validate({ params: incomeIdParams, body: updateIncomeSchema }),
+  wrap(updateIncome),
+);
+
+router.delete('/incomes/:id', rootOnly, validate({ params: incomeIdParams }), wrap(deleteIncome));
+
+/* ── clients ──────────────────────────────────────────────────────────── */
 
 router.post('/clients', validate({ body: createClientSchema }), wrap(createClient));
 
+router.patch(
+  '/clients/:id',
+  rootOnly,
+  validate({ params: clientIdParams, body: updateClientSchema }),
+  wrap(updateClient),
+);
+
+router.delete('/clients/:id', rootOnly, validate({ params: clientIdParams }), wrap(deleteClient));
+
+/* ── sales ────────────────────────────────────────────────────────────── */
+
 router.post('/sales', validate({ body: createSaleSchema }), wrap(createSale));
 
+router.patch(
+  '/sales/:id',
+  rootOnly,
+  validate({ params: saleIdParams, body: updateSaleSchema }),
+  wrap(updateSale),
+);
+
+router.delete('/sales/:id', rootOnly, validate({ params: saleIdParams }), wrap(deleteSale));
+
+/* ── payments ─────────────────────────────────────────────────────────── */
+
 router.post('/payments', validate({ body: createPaymentSchema }), wrap(createPayment));
+
+router.patch(
+  '/payments/:id',
+  rootOnly,
+  validate({ params: paymentIdParams, body: updatePaymentSchema }),
+  wrap(updatePayment),
+);
+
+router.delete(
+  '/payments/:id',
+  rootOnly,
+  validate({ params: paymentIdParams }),
+  wrap(deletePayment),
+);
 
 export default router;

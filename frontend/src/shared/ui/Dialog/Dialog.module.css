@@ -25,6 +25,15 @@
     width: min(360px, 90vw);
 }
 
+/* Wide enough for a line-item table, and capped in height so a sale with twenty
+   positions scrolls its body instead of running off the screen and taking the
+   confirm button with it. */
+.wide {
+    width: min(760px, 94vw);
+    max-height: 88vh;
+    overflow-y: auto;
+}
+
 .title {
     font-size: 19px;
     font-weight: 800;

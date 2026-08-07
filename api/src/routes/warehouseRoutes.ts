@@ -9,7 +9,7 @@ import {
   updateWarehouse,
 } from '../controllers/warehouseController.ts';
 import { wrap } from '../middleware/asyncHandler.ts';
-import { requireRole } from '../middleware/auth.ts';
+import { requireRole, requireRoot } from '../middleware/auth.ts';
 import { validate } from '../middleware/validate.ts';
 import {
   createWarehouseSchema,
@@ -44,8 +44,14 @@ const router = Router();
  * catalogue. Applied per-route rather than as `router.use(requireRole(...))`
  * so that the read/write split is visible on the line it applies to, and so a
  * future exception is added as an exception rather than as a bypass.
+ *
+ * Editing and deleting are a step above creating and need the root permission
+ * on top of the role -- a warehouse that already has stock movements against it
+ * is history, and renaming or retiring one changes what every past document
+ * appears to say. See migrations/0016_root_permission.sql.
  */
 const rootAdminOnly = requireRole('root_admin');
+const rootOnly = requireRoot;
 
 /**
  * The explicit generics are not decoration. Express requires every handler on a
@@ -70,14 +76,14 @@ router.post('/', rootAdminOnly, validate({ body: createWarehouseSchema }), wrap(
 
 router.patch(
   '/:id',
-  rootAdminOnly,
+  rootOnly,
   validate({ params: warehouseIdParams, body: updateWarehouseSchema }),
   wrap(updateWarehouse),
 );
 
 router.delete(
   '/:id',
-  rootAdminOnly,
+  rootOnly,
   validate({ params: warehouseIdParams }),
   wrap(deleteWarehouse),
 );

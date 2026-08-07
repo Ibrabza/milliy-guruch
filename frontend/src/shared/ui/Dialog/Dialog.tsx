@@ -21,6 +21,8 @@ interface IDialog {
   actions: ReactNode;
   onClose: () => void;
   narrow?: boolean;
+  /** For a dialog holding a table of controls — editing a sale's lines. */
+  wide?: boolean;
 }
 
 export default function Dialog({
@@ -30,6 +32,7 @@ export default function Dialog({
   actions,
   onClose,
   narrow,
+  wide,
 }: IDialog) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -73,7 +76,9 @@ export default function Dialog({
     >
       <div
         ref={dialogRef}
-        className={[styles.dialog, narrow ? styles.narrow : ''].filter(Boolean).join(' ')}
+        className={[styles.dialog, narrow ? styles.narrow : '', wide ? styles.wide : '']
+          .filter(Boolean)
+          .join(' ')}
         role="dialog"
         aria-modal
         aria-labelledby={titleId}

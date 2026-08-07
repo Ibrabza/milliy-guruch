@@ -552,7 +552,7 @@ interface InboundOptions {
   warehouseId: Id;
   userId: Id;
   ref: DocumentRef;
-  movementType: Extract<MovementType, 'receipt' | 'customer_return' | 'transfer_in'>;
+  movementType: Extract<MovementType, 'receipt' | 'customer_return' | 'transfer_in' | 'adjustment'>;
   /** Skip the ref-vs-warehouse check when the caller has already done it. */
   refAlreadyChecked?: boolean;
 }
@@ -604,7 +604,10 @@ interface OutboundOptions {
   warehouseId: Id;
   userId: Id;
   ref: DocumentRef;
-  movementType: Extract<MovementType, 'shipment' | 'supplier_return' | 'write_off' | 'transfer_out'>;
+  movementType: Extract<
+    MovementType,
+    'shipment' | 'supplier_return' | 'write_off' | 'transfer_out' | 'adjustment'
+  >;
   /**
    * When shipping against a confirmed sales order, the reservation this
    * shipment is entitled to spend is consumed before availability is measured.
@@ -925,6 +928,45 @@ export async function recordWriteoff(
     ref: args.ref,
     movementType: 'write_off',
   });
+}
+
+export interface AdjustmentArgs extends InboundArgs {
+  /**
+   * Which way the correction goes. Not derived from the sign of the quantities:
+   * every quantity in this service is a positive magnitude and the direction
+   * lives in the movement type, so a caller that could pass a negative here
+   * would have two ways to say the same thing and one of them would eventually
+   * disagree with the document.
+   */
+  direction: 'increase' | 'decrease';
+}
+
+/**
+ * A stock count correction: the only movement that may go either way, and the
+ * sanctioned way to fix a bad posting in a ledger that cannot be edited.
+ *
+ * This is what every "delete this sale" and "change the quantity on that
+ * delivery" in the wholesale service is built on. The original document and its
+ * movements stay exactly as they were -- what changes is that a second,
+ * opposing movement now exists, pointing at an inventory_adjustment that says
+ * who made the correction and why.
+ *
+ * A decrease is validated against available stock like any other outbound
+ * movement, so withdrawing a delivery whose goods have already been sold fails
+ * rather than driving the balance negative.
+ */
+export function recordAdjustment(tx: PoolClient, args: AdjustmentArgs): Promise<MovementRow[]> {
+  const shared = {
+    items: args.items,
+    warehouseId: args.warehouseId,
+    userId: args.userId,
+    ref: args.ref,
+    movementType: 'adjustment' as const,
+  };
+
+  return args.direction === 'increase'
+    ? recordInbound(tx, shared)
+    : recordOutbound(tx, shared);
 }
 
 /**

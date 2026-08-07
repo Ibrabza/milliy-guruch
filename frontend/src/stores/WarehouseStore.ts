@@ -1,7 +1,15 @@
 import { makeAutoObservable } from 'mobx';
 
 import { isLowStock } from '../shared/lib/calc.ts';
-import type { CreateIncomeInput, CreateItemInput, Id, Income, Item } from '../shared/api/types.ts';
+import type {
+  CreateIncomeInput,
+  CreateItemInput,
+  Id,
+  Income,
+  Item,
+  UpdateIncomeInput,
+  UpdateItemInput,
+} from '../shared/api/types.ts';
 import type { DataStore } from './DataStore.ts';
 
 /** How many low-stock cards the warehouse strip shows. Design allows 3–8. */
@@ -17,6 +25,10 @@ export class WarehouseStore {
       itemById: false,
       typeName: false,
       incomesForItem: false,
+      // Read during render, like the lookups above it, so it must not become an
+      // action: MobX runs actions untracked, and the edit-sale dialog would
+      // then never re-render when the stock it is checking against moved.
+      availableFor: false,
     });
   }
 
@@ -74,11 +86,36 @@ export class WarehouseStore {
     return this.data.addItemType({ name });
   }
 
-  setMinQty(itemId: Id, minQty: number) {
-    return this.data.setItemMinQty(itemId, minQty);
-  }
-
   addIncome(input: CreateIncomeInput) {
     return this.data.addIncome(input);
+  }
+
+  /* ── corrections, root permission only ──────────────────────────────── */
+
+  updateItem(itemId: Id, input: UpdateItemInput) {
+    return this.data.updateItem(itemId, input);
+  }
+
+  removeItem(itemId: Id) {
+    return this.data.removeItem(itemId);
+  }
+
+  updateIncome(incomeId: Id, input: UpdateIncomeInput) {
+    return this.data.updateIncome(incomeId, input);
+  }
+
+  removeIncome(incomeId: Id) {
+    return this.data.removeIncome(incomeId);
+  }
+
+  /**
+   * How much of an item could a sale ask for, given what it already holds.
+   *
+   * Editing a sale is a diff against what is stored, so a line may keep or
+   * raise its quantity as far as the shelf plus its own current claim — the
+   * same sum the server checks before it refuses with `409`.
+   */
+  availableFor(itemId: Id, committed = 0): number {
+    return (this.itemById(itemId)?.quantity ?? 0) + committed;
   }
 }

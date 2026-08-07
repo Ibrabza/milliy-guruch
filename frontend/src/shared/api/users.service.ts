@@ -26,6 +26,16 @@ export interface ApiUser {
   email: string;
   full_name: string;
   role: Role;
+  /**
+   * The root permission: may this person change what has already been recorded?
+   *
+   * A narrowing of `root_admin`, not a synonym for it — an `accountant` cannot
+   * hold it and a `root_admin` can have it withheld, which is how you make an
+   * administrator who maintains users and the catalogue but may not rewrite the
+   * books. Every `PATCH` and `DELETE` on an existing record requires it, so
+   * this — never `role` — is what the edit and delete controls render against.
+   */
+  is_root: boolean;
   is_active: boolean;
   /** Reflects the *previous* login; the current one appears on the next request. */
   last_login_at: string | null;
@@ -40,11 +50,21 @@ export interface CreateUserInput {
   password: string;
   /** Required: there is no default, because the other option is `root_admin`. */
   role: Role;
+  /**
+   * Defaults from the role — `true` for a `root_admin`, `false` otherwise — so
+   * the common case needs no thought. `true` on an `accountant` is `400`.
+   */
+  is_root?: boolean;
 }
 
 /** A PATCH: omit a field to leave it alone. At least one is required. */
 export interface UpdateUserInput {
   role?: Role;
+  /**
+   * Demotion carries the permission away with it: `{ role: 'accountant' }` on a
+   * root user also clears this. Asking for both at once is `400`.
+   */
+  is_root?: boolean;
   is_active?: boolean;
 }
 

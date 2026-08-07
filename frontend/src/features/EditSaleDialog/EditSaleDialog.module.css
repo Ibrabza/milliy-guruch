@@ -1,0 +1,82 @@
+/* Client and date share a row: together they are one statement about the sale,
+   and each is too short to earn a line of its own at this width. */
+.head {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 16px;
+}
+
+@media (max-width: 620px) {
+    .head {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Column widths for the line-item table, as on the new-sale screen. The item
+   picker takes what is left. */
+.itemCell {
+    min-width: 180px;
+}
+
+.qtyCell {
+    width: 120px;
+}
+
+.priceCell {
+    width: 150px;
+}
+
+.removeCell {
+    width: 60px;
+}
+
+.addRow {
+    align-self: flex-start;
+}
+
+/* The payment is one figure, not a full-width field — it sits above the summary
+   it drives and lines up with it. */
+.paid {
+    max-width: 240px;
+}
+
+.summary {
+    padding-top: 14px;
+    border-top: 1px solid var(--color-border);
+    display: grid;
+    gap: 8px;
+}
+
+.line {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+}
+
+.label {
+    color: var(--color-text-muted);
+    font-size: 13.5px;
+}
+
+.value {
+    font-size: 14.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.remainder {
+    font-size: 14.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-danger);
+}
+
+/* Why the save button is disabled. Same colour as the debt figure, so it reads
+   as "this needs attention" rather than as a passing note. */
+.hint {
+    margin: 0;
+    color: var(--color-danger);
+    font-size: 13.5px;
+    line-height: 1.4;
+}

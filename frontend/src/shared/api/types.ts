@@ -98,11 +98,6 @@ export interface CreateItemInput {
   unit: Unit;
 }
 
-export interface UpdateItemMinQtyInput {
-  itemId: Id;
-  minQty: number;
-}
-
 export interface CreateIncomeInput {
   itemId: Id;
   qty: number;
@@ -124,6 +119,71 @@ export interface CreateSaleInput {
 
 export interface CreatePaymentInput {
   clientId: Id;
+  amount: number;
+  date: IsoDate;
+}
+
+/* ── correction payloads ──────────────────────────────────────────────────
+   The API takes these as partial patches — every field optional, at least one
+   required — but they are typed as complete here on purpose: each is filled
+   from a form pre-loaded with the record's current values, so the whole set is
+   always present and there is no "leave this one alone" case to encode.
+
+   Sending an unchanged field is not a no-op everywhere (an item's `price` is
+   an override, a sale's `items` is a replacement), but sending exactly what the
+   user is looking at is well defined in every case, which sending a diff
+   computed here would not be.
+
+   What is left out of each is documented on the type. Deletes take no payload
+   at all.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * `unit` is absent and must stay absent. It is what every quantity ever
+ * recorded against the item *means*, so switching кг to шт would silently
+ * reinterpret a hundred kilograms as a hundred pieces across the whole ledger.
+ * An item with the wrong unit is the wrong item — create another one.
+ *
+ * `price` is editable but not durable: the item's price is defined as what the
+ * most recent delivery cost, so the next one overwrites whatever is set here.
+ */
+export interface UpdateItemInput {
+  name: string;
+  typeId: Id;
+  minQty: number;
+  price: number;
+}
+
+export interface UpdateClientInput {
+  name: string;
+  phone: string;
+}
+
+/**
+ * `items` replaces the whole list — it is not merged. A sale's lines are a set,
+ * and a partial update of a set has no unambiguous meaning: is a missing line
+ * deleted, or untouched? The server diffs what is sent against what is stored
+ * and posts the difference as one stock correction, so sending the lines the
+ * user is looking at is both the simplest thing to write and the only
+ * unambiguous one.
+ *
+ * Changing `clientId` moves the till payment to the new client; changing `date`
+ * moves that payment's date with it.
+ */
+export interface UpdateSaleInput {
+  clientId: Id;
+  date: IsoDate;
+  paidAtSale: number;
+  items: SaleLine[];
+}
+
+export interface UpdateIncomeInput {
+  qty: number;
+  price: number;
+  date: IsoDate;
+}
+
+export interface UpdatePaymentInput {
   amount: number;
   date: IsoDate;
 }

@@ -59,13 +59,21 @@ export async function createTestUser(options: {
   password?: string;
   fullName?: string;
   isActive?: boolean;
+  /**
+   * The root permission. Defaults from the role, matching createUser: an
+   * administrator can edit and delete records unless somebody says otherwise.
+   * Pass `false` with role 'root_admin' to get the interesting case -- an
+   * administrator without it.
+   */
+  isRoot?: boolean;
 }): Promise<TestUser> {
   const password = options.password ?? TEST_PASSWORD;
   const passwordHash = await hashPassword(password);
+  const isRoot = options.isRoot ?? options.role === 'root_admin';
 
   const { rows } = await query<{ id: string; email: string }>(
-    `INSERT INTO users (email, full_name, password_hash, role, is_active)
-          VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO users (email, full_name, password_hash, role, is_active, is_root)
+          VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id, email`,
     [
       options.email,
@@ -73,6 +81,7 @@ export async function createTestUser(options: {
       passwordHash,
       options.role,
       options.isActive ?? true,
+      isRoot,
     ],
   );
 

@@ -1,0 +1,11 @@
+/* The two questions this dialog would otherwise leave unanswered: why the price
+   moved on its own, and where the unit picker went. */
+.note {
+    margin: 4px 0 0;
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg);
+    color: var(--color-text-muted);
+    font-size: 13px;
+    line-height: 1.5;
+}

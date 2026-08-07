@@ -7,8 +7,12 @@ import styles from './Button.module.css';
  * `ghost` and `icon` are additions the wholesale screens need — the back links
  * above every detail page, and the row-delete control in the new-sale table —
  * and they leave how the first two render alone.
+ *
+ * `danger` is the confirm button of a delete dialog, and only that: it is filled
+ * red so the destructive choice never sits in the same clothes as «Отмена»
+ * beside it.
  */
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'icon';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'icon' | 'danger';
 
 interface IButton extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type'> {
   text?: string;

@@ -8,13 +8,18 @@ import type {
   CreateItemTypeInput,
   CreatePaymentInput,
   CreateSaleInput,
+  Id,
   Income,
   Item,
   ItemType,
   Payment,
   Sale,
   Snapshot,
-  UpdateItemMinQtyInput,
+  UpdateClientInput,
+  UpdateIncomeInput,
+  UpdateItemInput,
+  UpdatePaymentInput,
+  UpdateSaleInput,
 } from './types.ts';
 
 /**
@@ -48,13 +53,6 @@ export class HttpRepository implements Repository {
     return response.data.item;
   }
 
-  async updateItemMinQty(input: UpdateItemMinQtyInput): Promise<Item> {
-    const response = await http.patch<{ item: Item }>(`/wholesale/items/${input.itemId}`, {
-      minQty: input.minQty,
-    });
-    return response.data.item;
-  }
-
   /**
    * The response carries the item as well as the income: recording a delivery
    * moves the stock and repoints the price, and the caller would otherwise have
@@ -79,5 +77,71 @@ export class HttpRepository implements Repository {
   async createPayment(input: CreatePaymentInput): Promise<Payment> {
     const response = await http.post<{ payment: Payment }>('/wholesale/payments', input);
     return response.data.payment;
+  }
+
+  /* ── corrections ──────────────────────────────────────────────────────────
+     Root-permission routes. Note which ones answer `204` and which return a
+     body: the endpoints that move stock hand back the items they touched, and
+     dropping those would leave the counter showing a stock level the server no
+     longer agrees with.
+     ─────────────────────────────────────────────────────────────────────── */
+
+  async updateItem(itemId: Id, input: UpdateItemInput): Promise<Item> {
+    const response = await http.patch<{ item: Item }>(`/wholesale/items/${itemId}`, input);
+    return response.data.item;
+  }
+
+  async deleteItem(itemId: Id): Promise<void> {
+    await http.delete(`/wholesale/items/${itemId}`);
+  }
+
+  async updateClient(clientId: Id, input: UpdateClientInput): Promise<Client> {
+    const response = await http.patch<{ client: Client }>(`/wholesale/clients/${clientId}`, input);
+    return response.data.client;
+  }
+
+  async deleteClient(clientId: Id): Promise<void> {
+    await http.delete(`/wholesale/clients/${clientId}`);
+  }
+
+  async updateIncome(
+    incomeId: Id,
+    input: UpdateIncomeInput,
+  ): Promise<{ income: Income; item: Item }> {
+    const response = await http.patch<{ income: Income; item: Item }>(
+      `/wholesale/incomes/${incomeId}`,
+      input,
+    );
+    return response.data;
+  }
+
+  async deleteIncome(incomeId: Id): Promise<{ item: Item }> {
+    const response = await http.delete<{ item: Item }>(`/wholesale/incomes/${incomeId}`);
+    return response.data;
+  }
+
+  async updateSale(saleId: Id, input: UpdateSaleInput): Promise<{ sale: Sale; items: Item[] }> {
+    const response = await http.patch<{ sale: Sale; items: Item[] }>(
+      `/wholesale/sales/${saleId}`,
+      input,
+    );
+    return response.data;
+  }
+
+  async deleteSale(saleId: Id): Promise<{ items: Item[] }> {
+    const response = await http.delete<{ items: Item[] }>(`/wholesale/sales/${saleId}`);
+    return response.data;
+  }
+
+  async updatePayment(paymentId: Id, input: UpdatePaymentInput): Promise<Payment> {
+    const response = await http.patch<{ payment: Payment }>(
+      `/wholesale/payments/${paymentId}`,
+      input,
+    );
+    return response.data.payment;
+  }
+
+  async deletePayment(paymentId: Id): Promise<void> {
+    await http.delete(`/wholesale/payments/${paymentId}`);
   }
 }

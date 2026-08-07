@@ -14,6 +14,13 @@ import type {
   CreateItemTypeInput,
   CreatePaymentInput,
   CreateSaleInput,
+  UpdateClientInput,
+  UpdateIncomeInput,
+  UpdateItemInput,
+  UpdateItemMinQtyInput,
+  UpdateItemTypeInput,
+  UpdatePaymentInput,
+  UpdateSaleInput,
 } from '../schemas/wholesale.ts';
 import * as wholesaleService from '../services/wholesaleService.ts';
 
@@ -59,15 +66,26 @@ export async function createItem(
   res.status(201).json({ item: await wholesaleService.createItem(req.body) });
 }
 
-/** PATCH /api/wholesale/items/:id — the threshold is the only editable field. */
-export async function updateItemMinQty(
-  req: Request<IdParams, unknown, { minQty: number }>,
+/** PATCH /api/wholesale/items/:id */
+export async function updateItem(
+  req: Request<IdParams, unknown, UpdateItemInput>,
   res: Response,
 ): Promise<void> {
-  const item = await wholesaleService.updateItemMinQty({
-    itemId: req.params.id,
-    minQty: req.body.minQty,
-  });
+  res.json({ item: await wholesaleService.updateItem(req.params.id, req.body) });
+}
+
+/**
+ * PATCH /api/wholesale/items/:id/min-qty
+ *
+ * The threshold alone, on its own route because it is the one field an
+ * accountant may change. Same service call as the full edit -- the difference
+ * is entirely in what the route lets through, which is where it belongs.
+ */
+export async function updateItemMinQty(
+  req: Request<IdParams, unknown, UpdateItemMinQtyInput>,
+  res: Response,
+): Promise<void> {
+  const item = await wholesaleService.updateItem(req.params.id, { minQty: req.body.minQty });
   res.json({ item });
 }
 
@@ -108,4 +126,101 @@ export async function createPayment(
 ): Promise<void> {
   const payment = await wholesaleService.createPayment(req.body, actorId(req));
   res.status(201).json({ payment });
+}
+
+/* ── edits and deletions ──────────────────────────────────────────────────
+   All behind requireRoot. The services do the work; what is decided here is
+   the status code and how much of the changed world to hand back.
+
+   Which is more than the thing that changed. Reversing a sale moves stock,
+   re-prices nothing, and settles differently — so these return the affected
+   items alongside the record, exactly as createSale and createIncome do, and
+   for the same reason: the alternative is a client that re-fetches the whole
+   snapshot after every edit.
+   ───────────────────────────────────────────────────────────────────────── */
+
+/** PATCH /api/wholesale/item-types/:id */
+export async function updateItemType(
+  req: Request<IdParams, unknown, UpdateItemTypeInput>,
+  res: Response,
+): Promise<void> {
+  res.json({ itemType: await wholesaleService.updateItemType(req.params.id, req.body) });
+}
+
+/** DELETE /api/wholesale/item-types/:id */
+export async function deleteItemType(req: Request<IdParams>, res: Response): Promise<void> {
+  await wholesaleService.deleteItemType(req.params.id);
+  res.status(204).end();
+}
+
+/**
+ * DELETE /api/wholesale/items/:id
+ *
+ * 204 whether the row was removed outright or retired: from the caller's side
+ * both mean "it is no longer in the catalogue", and which one happened depends
+ * on history they did not ask about.
+ */
+export async function deleteItem(req: Request<IdParams>, res: Response): Promise<void> {
+  await wholesaleService.deleteItem(req.params.id);
+  res.status(204).end();
+}
+
+/** PATCH /api/wholesale/clients/:id */
+export async function updateClient(
+  req: Request<IdParams, unknown, UpdateClientInput>,
+  res: Response,
+): Promise<void> {
+  res.json({ client: await wholesaleService.updateClient(req.params.id, req.body) });
+}
+
+/** DELETE /api/wholesale/clients/:id */
+export async function deleteClient(req: Request<IdParams>, res: Response): Promise<void> {
+  await wholesaleService.deleteClient(req.params.id);
+  res.status(204).end();
+}
+
+/** PATCH /api/wholesale/incomes/:id — returns the item, whose stock just moved. */
+export async function updateIncome(
+  req: Request<IdParams, unknown, UpdateIncomeInput>,
+  res: Response,
+): Promise<void> {
+  res.json(await wholesaleService.updateIncome(req.params.id, req.body, actorId(req)));
+}
+
+/**
+ * DELETE /api/wholesale/incomes/:id
+ *
+ * 200 with the item rather than 204: withdrawing a delivery takes its goods
+ * back off the shelf and re-prices the item from whatever delivery is now the
+ * most recent, and a client that only heard "204" would show both wrong.
+ */
+export async function deleteIncome(req: Request<IdParams>, res: Response): Promise<void> {
+  res.json(await wholesaleService.deleteIncome(req.params.id, actorId(req)));
+}
+
+/** PATCH /api/wholesale/sales/:id — returns the sale and every item it moved. */
+export async function updateSale(
+  req: Request<IdParams, unknown, UpdateSaleInput>,
+  res: Response,
+): Promise<void> {
+  res.json(await wholesaleService.updateSale(req.params.id, req.body, actorId(req)));
+}
+
+/** DELETE /api/wholesale/sales/:id — 200 with the items whose stock came back. */
+export async function deleteSale(req: Request<IdParams>, res: Response): Promise<void> {
+  res.json(await wholesaleService.deleteSale(req.params.id, actorId(req)));
+}
+
+/** PATCH /api/wholesale/payments/:id */
+export async function updatePayment(
+  req: Request<IdParams, unknown, UpdatePaymentInput>,
+  res: Response,
+): Promise<void> {
+  res.json({ payment: await wholesaleService.updatePayment(req.params.id, req.body) });
+}
+
+/** DELETE /api/wholesale/payments/:id */
+export async function deletePayment(req: Request<IdParams>, res: Response): Promise<void> {
+  await wholesaleService.deletePayment(req.params.id);
+  res.status(204).end();
 }

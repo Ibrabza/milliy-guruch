@@ -4,6 +4,9 @@ import { LuPlus } from 'react-icons/lu';
 import { useNavigate } from 'react-router';
 
 import AddItemDialog from '../../features/AddItemDialog/AddItemDialog.tsx';
+import ConfirmDeleteDialog from '../../features/ConfirmDeleteDialog/ConfirmDeleteDialog.tsx';
+import EditItemDialog from '../../features/EditItemDialog/EditItemDialog.tsx';
+import type { Item } from '../../shared/api/types.ts';
 import { itemTotalValue } from '../../shared/lib/calc.ts';
 import { formatMoney, formatQty } from '../../shared/lib/format.ts';
 import { routes } from '../../shared/lib/routes.ts';
@@ -11,15 +14,23 @@ import Card from '../../shared/ui/Card/Card.tsx';
 import Button from '../../shared/ui/Button/Button.tsx';
 import Icon from '../../shared/ui/Icon/Icon.tsx';
 import PageHeader from '../../shared/ui/PageHeader/PageHeader.tsx';
+import RowActions, { ActionsCell, ActionsHeader } from '../../shared/ui/RowActions/RowActions.tsx';
 import Table, { EmptyRow, Row, Td, Th } from '../../shared/ui/Table/Table.tsx';
 import Tag from '../../shared/ui/Tag/Tag.tsx';
 import { useStore } from '../../stores/useStore.ts';
 import styles from './Warehouse.module.css';
 
 function Warehouse() {
-  const { warehouse } = useStore();
+  const { auth, warehouse } = useStore();
   const navigate = useNavigate();
   const [addItemOpen, setAddItemOpen] = useState(false);
+  // The record the open dialog is about, rather than a flag plus an id: the
+  // dialog needs the item itself, and holding it here keeps the two from ever
+  // disagreeing about which row was clicked.
+  const [editing, setEditing] = useState<Item | null>(null);
+  const [deleting, setDeleting] = useState<Item | null>(null);
+
+  const canManage = auth.isRoot;
 
   return (
     <>
@@ -65,11 +76,12 @@ function Warehouse() {
             <Th numeric>Количество</Th>
             <Th numeric>Цена / ед.</Th>
             <Th numeric>Общая стоимость</Th>
+            {canManage && <ActionsHeader />}
           </tr>
         </thead>
         <tbody>
           {warehouse.sortedItems.length === 0 ? (
-            <EmptyRow colSpan={5}>Товаров пока нет.</EmptyRow>
+            <EmptyRow colSpan={canManage ? 6 : 5}>Товаров пока нет.</EmptyRow>
           ) : (
             warehouse.sortedItems.map((item) => (
               <Row key={item.id} onClick={() => void navigate(routes.item(item.id))}>
@@ -80,6 +92,15 @@ function Warehouse() {
                 <Td numeric>{formatQty(item.quantity, item.unit)}</Td>
                 <Td numeric>{formatMoney(item.price)}</Td>
                 <Td numeric>{formatMoney(itemTotalValue(item))}</Td>
+                {canManage && (
+                  <ActionsCell>
+                    <RowActions
+                      subject="товар"
+                      onEdit={() => setEditing(item)}
+                      onDelete={() => setDeleting(item)}
+                    />
+                  </ActionsCell>
+                )}
               </Row>
             ))
           )}
@@ -87,6 +108,25 @@ function Warehouse() {
       </Table>
 
       {addItemOpen && <AddItemDialog onClose={() => setAddItemOpen(false)} />}
+
+      {editing && <EditItemDialog item={editing} onClose={() => setEditing(null)} />}
+
+      {deleting && (
+        <ConfirmDeleteDialog
+          title="Удалить товар?"
+          // What actually happens, not what one might assume: приходы и продажи
+          // остаются документами, а остаток не списывается — списание это
+          // отдельное решение и отдельная запись.
+          consequence="Товар исчезнет из списка. Приходы и продажи с ним останутся в истории, а остаток на складе не списывается."
+          onConfirm={async () => {
+            await warehouse.removeItem(deleting.id);
+            setDeleting(null);
+          }}
+          onClose={() => setDeleting(null)}
+        >
+          {deleting.name} — {formatQty(deleting.quantity, deleting.unit)} на складе
+        </ConfirmDeleteDialog>
+      )}
     </>
   );
 }

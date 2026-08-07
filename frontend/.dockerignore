@@ -1,0 +1,16 @@
+# Same reason as api/.dockerignore: the Dockerfile installs, then `COPY . .`.
+# Host node_modules would overwrite the install, and vite/esbuild/rollup ship
+# platform-specific binaries -- a macOS tree makes `yarn build` fail in the
+# Linux build stage.
+node_modules
+
+# .env is committed on purpose (VITE_API_BASE_URL=/api, no secrets) and is
+# needed at build time, so it is deliberately not ignored. .env.local is
+# machine-specific.
+.env.local
+
+dist
+.git
+.gitignore
+*.log
+.DS_Store

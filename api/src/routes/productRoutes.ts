@@ -9,7 +9,7 @@ import {
   updateProduct,
 } from '../controllers/productController.ts';
 import { wrap } from '../middleware/asyncHandler.ts';
-import { requireRole } from '../middleware/auth.ts';
+import { requireRole, requireRoot } from '../middleware/auth.ts';
 import { validate } from '../middleware/validate.ts';
 import {
   createProductSchema,
@@ -30,8 +30,14 @@ const router = Router();
  * written against them, and a SKU is permanent -- migration 0003 keeps the
  * unique constraint across soft-deleted rows precisely so one can never be
  * recycled. Minting and retiring them is administrative.
+ *
+ * Editing and deleting need the root permission on top of the role: a SKU
+ * appears on documents that have already been printed, and a product with stock
+ * movements against it is part of the ledger's history. See
+ * migrations/0016_root_permission.sql.
  */
 const rootAdminOnly = requireRole('root_admin');
+const rootOnly = requireRoot;
 
 /**
  * Explicit generics: see the note in warehouseRoutes.ts. Both GET routes carry
@@ -58,11 +64,11 @@ router.post('/', rootAdminOnly, validate({ body: createProductSchema }), wrap(cr
 
 router.patch(
   '/:id',
-  rootAdminOnly,
+  rootOnly,
   validate({ params: productIdParams, body: updateProductSchema }),
   wrap(updateProduct),
 );
 
-router.delete('/:id', rootAdminOnly, validate({ params: productIdParams }), wrap(deleteProduct));
+router.delete('/:id', rootOnly, validate({ params: productIdParams }), wrap(deleteProduct));
 
 export default router;

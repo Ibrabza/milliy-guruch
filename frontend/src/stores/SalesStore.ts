@@ -1,6 +1,6 @@
 import { makeAutoObservable } from 'mobx';
 
-import type { Client, CreateSaleInput, Id, Sale } from '../shared/api/types.ts';
+import type { Client, CreateSaleInput, Id, Sale, UpdateSaleInput } from '../shared/api/types.ts';
 import type { DataStore } from './DataStore.ts';
 
 export class SalesStore {
@@ -40,5 +40,16 @@ export class SalesStore {
 
   createSale(input: CreateSaleInput) {
     return this.data.addSale(input);
+  }
+
+  /* ── corrections, root permission only ──────────────────────────────── */
+
+  updateSale(saleId: Id, input: UpdateSaleInput) {
+    return this.data.updateSale(saleId, input);
+  }
+
+  /** Returns the goods to stock — see `DataStore`. */
+  removeSale(saleId: Id) {
+    return this.data.removeSale(saleId);
   }
 }

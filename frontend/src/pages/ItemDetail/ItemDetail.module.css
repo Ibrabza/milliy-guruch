@@ -19,3 +19,12 @@
     color: var(--color-text-muted);
     font-size: 14px;
 }
+
+/* A secondary button that only reddens on approach: it sits beside «Добавить
+   приход» in the header, and a permanently red control there would read as a
+   warning about the item rather than an action available on it. */
+.deleteButton:hover:not(:disabled) {
+    color: var(--color-danger);
+    border-color: var(--color-danger);
+    background-color: var(--color-danger-bg);
+}

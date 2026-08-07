@@ -65,6 +65,18 @@
     color: var(--color-text);
 }
 
+/* The confirm button of a delete dialog. Filled, like .primary, because it is
+   the action the dialog is asking about — only in the colour that says what
+   kind of action it is. */
+.danger {
+    color: #fff;
+    background-color: var(--color-danger);
+}
+
+.danger:hover:not(:disabled) {
+    background-color: var(--color-danger-text);
+}
+
 /* Square control for a lone icon — the remove-row button in a table cell. */
 .icon {
     width: 34px;

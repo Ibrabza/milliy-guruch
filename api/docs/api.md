@@ -11,6 +11,10 @@ the handlers. Base URL in development is `http://localhost:3000`.
 - [Warehouses](#warehouses)
 - [Stock](#stock-no-http-layer)
 
+The wholesale counter's own endpoints — items, deliveries, clients, sales,
+payments, and the edit/delete operations on all of them — are documented
+separately in [wholesale-api.md](./wholesale-api.md).
+
 ---
 
 ## Conventions
@@ -38,16 +42,38 @@ resource; `updated_at` is maintained by a database trigger.
 Unknown fields are stripped rather than rejected, so a client cannot smuggle
 `role` or `is_active` into a payload that has no business carrying them.
 
-### Roles
+### Roles and the root permission
+
+Authorisation has two levels, and they answer different questions.
+
+| Level | Field | Question it answers |
+| --- | --- | --- |
+| Role | `role` | What job does this person do? |
+| Permission | `is_root` | May they change what has already been recorded? |
 
 | Role | Scope |
 | --- | --- |
-| `root_admin` | Everything, including user management |
+| `root_admin` | Everything, including user management and creating reference data |
 | `accountant` | Day-to-day operations; read-only on reference data |
 
-A wrong role returns `403`, never `401` — the caller is authenticated, they
-simply may not do this. Telling a correctly logged-in user to log in again would
-be the wrong instruction.
+`is_root` — the **root permission** — is what every `PATCH` and `DELETE` on an
+existing record requires: editing a sale, deleting a delivery, renaming a
+warehouse, retiring a client. It is a narrowing of `root_admin`, never a way
+around it: an `accountant` cannot hold it (the database refuses), and a
+`root_admin` can have it withheld.
+
+A new `root_admin` gets it by default, so the common case needs no thought. Send
+`is_root: false` when creating or patching a user to make an administrator who
+maintains users and the catalogue but may not rewrite the books.
+
+**Clients should render against `is_root`, not against `role`.** It arrives on
+`GET /api/auth/me` and is re-read from the database on every request, so it is
+never stale. A screen that offers a delete button the server will refuse is
+worse than one that never offered it.
+
+A wrong role or a missing permission returns `403`, never `401` — the caller is
+authenticated, they simply may not do this. Telling a correctly logged-in user to
+log in again would be the wrong instruction.
 
 ---
 
@@ -135,6 +161,7 @@ production, 12-hour rolling idle expiry).
     "email": "boss@example.com",
     "full_name": "Boss",
     "role": "root_admin",
+    "is_root": true,
     "is_active": true,
     "last_login_at": null,
     "created_at": "2026-08-02T09:59:14.375Z",
@@ -177,14 +204,17 @@ one.
 
 ```json
 { "user": { "id": "2", "email": "boss@example.com", "full_name": "Boss",
-            "role": "root_admin", "is_active": true,
+            "role": "root_admin", "is_root": true, "is_active": true,
             "last_login_at": "2026-08-02T09:59:28.826Z",
             "created_at": "…", "updated_at": "…" } }
 ```
 
 The user row is re-read from the database on **every** authenticated request, so
-this always reflects the current role and active status — never a stale copy
-from login time.
+this always reflects the current role, permission and active status — never a
+stale copy from login time.
+
+`is_root` is the field a client gates its edit and delete affordances on. See
+[Roles and the root permission](#roles-and-the-root-permission).
 
 ---
 
@@ -200,7 +230,8 @@ Query: `include_inactive=true` to include deactivated accounts (default
 
 ```json
 { "users": [ { "id": "1", "email": "akmal@777.com", "full_name": "Akmal Rakhimov",
-               "role": "root_admin", "is_active": true, "last_login_at": null,
+               "role": "root_admin", "is_root": true, "is_active": true,
+               "last_login_at": null,
                "created_at": "…", "updated_at": "…" } ] }
 ```
 
@@ -220,9 +251,13 @@ Query: `include_inactive=true` to include deactivated accounts (default
 rules: length is what costs an attacker work, while "must contain a symbol"
 produces `Password1!`.
 
+`is_root` is optional and defaults from the role: `true` for a `root_admin`,
+`false` for an `accountant`. Send it explicitly to create an administrator
+without the permission to edit and delete records.
+
 | Status | When |
 | --- | --- |
-| 400 | Bad email, name, role, or a password under 12 characters |
+| 400 | Bad email, name, role, a password under 12 characters, or `is_root: true` on an `accountant` |
 | 403 | Caller is not a `root_admin` |
 | 409 | `field: "email"` — already taken |
 
@@ -236,23 +271,28 @@ out-of-range id.
 At least one of:
 
 ```json
-{ "role": "root_admin", "is_active": false }
+{ "role": "root_admin", "is_root": false, "is_active": false }
 ```
 
 `200` → `{ "user": { … } }`. An empty body is `400` — almost always a typo'd
 field name, which would otherwise return `200` having changed nothing.
 
-**Both changes take effect immediately.** Deactivating a user, or changing their
-role, destroys their sessions and their very next request is rejected. There is
-no token that stays valid until it expires.
+**Every change takes effect immediately.** Deactivating a user, changing their
+role, or granting/revoking `is_root` destroys their sessions and their very next
+request is rejected. There is no token that stays valid until it expires.
+
+**Demotion carries the permission away with it.** `{ "role": "accountant" }` on
+a root user also clears `is_root`, because an accountant cannot hold it. Asking
+for both at once (`role: "accountant"` with `is_root: true`) is `400`.
 
 **There is no `DELETE`.** Every document's `created_by` references `users` under
 `ON DELETE RESTRICT`, so a hard delete would either fail or destroy an audit
 trail. Deactivate instead.
 
-**You cannot demote or deactivate yourself** (`403`). Since only a `root_admin`
-can edit users and the last one cannot remove themselves, at least one
-administrator always survives.
+**You cannot demote, deactivate, or un-root yourself** (`403`). Since only a
+`root_admin` can edit users and the last one cannot remove themselves, at least
+one administrator always survives — and the last root user cannot strand the
+installation with nobody able to correct a mis-keyed record.
 
 ### `POST /api/users/:id/password` — session required
 
@@ -333,12 +373,12 @@ create a near-duplicate. `address` is optional.
 
 `200` → `{ "warehouse": { … } }`, `404` if absent.
 
-### `PATCH /api/warehouses/:id` — root_admin
+### `PATCH /api/warehouses/:id` — root permission
 
 Any of `code`, `name`, `address`, `is_active`. An explicit `null` clears a
 nullable column; an omitted field is left alone. Empty body is `400`.
 
-### `DELETE /api/warehouses/:id` — root_admin
+### `DELETE /api/warehouses/:id` — root permission
 
 `204` when nothing references it. `409` with `code: "referenced"` when a
 document does — deactivate it via `PATCH { "is_active": false }` instead.

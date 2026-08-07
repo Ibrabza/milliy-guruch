@@ -6,13 +6,18 @@ import type {
   CreateItemTypeInput,
   CreatePaymentInput,
   CreateSaleInput,
+  Id,
   Income,
   Item,
   ItemType,
   Payment,
   Sale,
   Snapshot,
-  UpdateItemMinQtyInput,
+  UpdateClientInput,
+  UpdateIncomeInput,
+  UpdateItemInput,
+  UpdatePaymentInput,
+  UpdateSaleInput,
 } from './types.ts';
 
 /**
@@ -29,7 +34,6 @@ export interface Repository {
 
   createItemType(input: CreateItemTypeInput): Promise<ItemType>;
   createItem(input: CreateItemInput): Promise<Item>;
-  updateItemMinQty(input: UpdateItemMinQtyInput): Promise<Item>;
 
   /**
    * Records a delivery: appends the income, adds `qty` to the item's stock and
@@ -43,4 +47,53 @@ export interface Repository {
   createSale(input: CreateSaleInput): Promise<{ sale: Sale; items: Item[] }>;
 
   createPayment(input: CreatePaymentInput): Promise<Payment>;
+
+  /* ── corrections ────────────────────────────────────────────────────────
+     Editing and deleting records that already exist. Every one of these needs
+     the root permission and answers `403` without it, so the UI gates on
+     `AuthStore.isRoot` rather than offering a control the server will refuse.
+
+     Two shapes to notice. Where an operation moves stock it returns the items
+     it touched — those are the post-transaction state and are authoritative,
+     so they are merged rather than triggering a re-read of the snapshot. And
+     several can fail with `409` on a full, valid request: withdrawing a
+     delivery whose goods have since been sold, or editing a sale to need more
+     stock than is on the shelf. A `409` means nothing changed at all.
+     ─────────────────────────────────────────────────────────────────────── */
+
+  /** Name, type, threshold and price. The unit is not editable — see the type. */
+  updateItem(itemId: Id, input: UpdateItemInput): Promise<Item>;
+
+  /**
+   * Removes an item, or retires one that any document references so those
+   * documents stay readable. Either way it leaves `items`. Its remaining stock
+   * is *not* written off: that is a different statement about the world.
+   */
+  deleteItem(itemId: Id): Promise<void>;
+
+  updateClient(clientId: Id, input: UpdateClientInput): Promise<Client>;
+
+  /**
+   * Removes a client, or retires one with history. Their past sales stay in the
+   * snapshot either way — only the client disappears.
+   */
+  deleteClient(clientId: Id): Promise<void>;
+
+  /** A changed `qty` posts a stock correction; a changed `price` may re-price
+   *  the item, if this is its most recent delivery. */
+  updateIncome(incomeId: Id, input: UpdateIncomeInput): Promise<{ income: Income; item: Item }>;
+
+  /** Takes the goods back off the shelf and re-prices the item from whatever
+   *  delivery is now the most recent — hence the item in the response. */
+  deleteIncome(incomeId: Id): Promise<{ item: Item }>;
+
+  updateSale(saleId: Id, input: UpdateSaleInput): Promise<{ sale: Sale; items: Item[] }>;
+
+  /** Returns the goods to the shelf. A standalone payment the client made
+   *  against their balance is a separate record and is left alone. */
+  deleteSale(saleId: Id): Promise<{ items: Item[] }>;
+
+  updatePayment(paymentId: Id, input: UpdatePaymentInput): Promise<Payment>;
+
+  deletePayment(paymentId: Id): Promise<void>;
 }

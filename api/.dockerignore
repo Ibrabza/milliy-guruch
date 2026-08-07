@@ -1,0 +1,22 @@
+# The Dockerfile does `npm ci --omit=dev` and then `COPY . .`, so anything
+# listed here is what stops the copy from undoing the install -- or from
+# baking secrets into the image.
+
+# Built on the host, for the host. argon2 is a native module: a macOS/arm64
+# build copied over the container's Linux one fails to load at startup.
+node_modules
+
+# Development credentials. dotenv.config() would find it inside the image and
+# use it for any variable compose did not set -- a stale localhost database or
+# the insecure default session secret, silently.
+.env
+.env.local
+
+.git
+.gitignore
+tests
+docs
+*.log
+.DS_Store
+*.tsbuildinfo
+coverage

@@ -9,7 +9,7 @@ import {
   updateSupplier,
 } from '../controllers/supplierController.ts';
 import { wrap } from '../middleware/asyncHandler.ts';
-import { requireRole } from '../middleware/auth.ts';
+import { requireRole, requireRoot } from '../middleware/auth.ts';
 import { validate } from '../middleware/validate.ts';
 import {
   createSupplierSchema,
@@ -27,8 +27,13 @@ const router = Router();
  * warehouses (see warehouseRoutes.ts): reference data is named by documents
  * across the whole ledger, so creating and retiring it is an administrative
  * act rather than part of a day's paperwork.
+ *
+ * Editing and deleting need the root permission on top of the role -- a supplier
+ * is named by every receipt ever posted against them. See
+ * migrations/0016_root_permission.sql.
  */
 const rootAdminOnly = requireRole('root_admin');
+const rootOnly = requireRoot;
 
 /**
  * Explicit generics on the list route: `validate` is pass-through, and with no
@@ -50,11 +55,11 @@ router.post('/', rootAdminOnly, validate({ body: createSupplierSchema }), wrap(c
 
 router.patch(
   '/:id',
-  rootAdminOnly,
+  rootOnly,
   validate({ params: supplierIdParams, body: updateSupplierSchema }),
   wrap(updateSupplier),
 );
 
-router.delete('/:id', rootAdminOnly, validate({ params: supplierIdParams }), wrap(deleteSupplier));
+router.delete('/:id', rootOnly, validate({ params: supplierIdParams }), wrap(deleteSupplier));
 
 export default router;

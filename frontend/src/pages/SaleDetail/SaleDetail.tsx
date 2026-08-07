@@ -1,25 +1,38 @@
 import { observer } from 'mobx-react-lite';
+import { useState } from 'react';
+import { LuPencil, LuTrash2 } from 'react-icons/lu';
 import { useNavigate, useParams } from 'react-router';
 
+import ConfirmDeleteDialog from '../../features/ConfirmDeleteDialog/ConfirmDeleteDialog.tsx';
+import EditSaleDialog from '../../features/EditSaleDialog/EditSaleDialog.tsx';
 import { lineTotal, saleTotal, unpaidAtSale } from '../../shared/lib/calc.ts';
 import { formatDate, formatMoney, formatQty } from '../../shared/lib/format.ts';
 import { routes } from '../../shared/lib/routes.ts';
-import { BackLink } from '../../shared/ui/PageHeader/PageHeader.tsx';
+import Button from '../../shared/ui/Button/Button.tsx';
+import Icon from '../../shared/ui/Icon/Icon.tsx';
+import PageHeader, { BackLink } from '../../shared/ui/PageHeader/PageHeader.tsx';
 import StatCard from '../../shared/ui/StatCard/StatCard.tsx';
 import Table, { Row, Td, Th } from '../../shared/ui/Table/Table.tsx';
 import { useStore } from '../../stores/useStore.ts';
 import styles from './SaleDetail.module.css';
 
 /**
- * A sale, as recorded. There is no edit or delete: a sale that happened is a
- * fact, and correcting one is a new record (a payment, a return) rather than a
- * rewrite of history that the client's balance was already derived from.
+ * A sale, as recorded.
+ *
+ * A sale that happened is a fact, and the ordinary way to correct one is a new
+ * record — a payment, a return — not a rewrite of history the client's balance
+ * was already derived from. Rewriting it anyway is a `root_admin` act, which is
+ * why these controls appear for nobody else; and even for them the *lines* are
+ * not editable, because deleting the sale is what returns the goods to stock.
  */
 function SaleDetail() {
-  const { sales, warehouse } = useStore();
+  const { auth, sales, warehouse } = useStore();
   const { saleId } = useParams();
   const navigate = useNavigate();
+  const [editOpen, setEditOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
+  const canManage = auth.isRoot;
   const sale = sales.saleById(saleId);
   const backToSales = () => void navigate(routes.sales);
 
@@ -39,10 +52,28 @@ function SaleDetail() {
     <>
       <BackLink label="Назад к продажам" onClick={backToSales} />
 
-      <h1>Продажа — {client?.name ?? 'Неизвестно'}</h1>
-      <div className={styles.subtitle}>
-        {formatDate(sale.date)} · {client?.phone ?? ''}
-      </div>
+      <PageHeader
+        title={`Продажа — ${client?.name ?? 'Неизвестно'}`}
+        subtitle={`${formatDate(sale.date)} · ${client?.phone ?? ''}`}
+        actions={
+          canManage ? (
+            <>
+              <Button type="secondary" onClick={() => setEditOpen(true)}>
+                <Icon glyph={LuPencil} size={14} />
+                Редактировать
+              </Button>
+              <Button
+                type="secondary"
+                className={styles.deleteButton}
+                onClick={() => setDeleteOpen(true)}
+              >
+                <Icon glyph={LuTrash2} size={14} />
+                Удалить
+              </Button>
+            </>
+          ) : undefined
+        }
+      />
 
       <Table>
         <thead>
@@ -88,6 +119,22 @@ function SaleDetail() {
           value={formatMoney(unpaidAtSale(sale))}
         />
       </div>
+
+      {editOpen && <EditSaleDialog sale={sale} onClose={() => setEditOpen(false)} />}
+
+      {deleteOpen && (
+        <ConfirmDeleteDialog
+          title="Удалить продажу?"
+          consequence="Товары вернутся на склад, а долг клиента уменьшится на сумму продажи."
+          onConfirm={async () => {
+            await sales.removeSale(sale.id);
+            backToSales();
+          }}
+          onClose={() => setDeleteOpen(false)}
+        >
+          {client?.name ?? 'Неизвестный клиент'} · {formatDate(sale.date)} · {formatMoney(total)}
+        </ConfirmDeleteDialog>
+      )}
     </>
   );
 }

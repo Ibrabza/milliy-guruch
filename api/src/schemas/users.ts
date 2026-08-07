@@ -47,18 +47,28 @@ export const createUserSchema = z.object({
   // which role they mean is worth one extra field when the other option is
   // root_admin.
   role: z.enum(ROLES),
+  /**
+   * Optional, because the sensible answer is derivable: a root_admin gets the
+   * permission unless the caller says otherwise, an accountant cannot have it
+   * at all. The service applies that default -- see createUser -- so the
+   * common case stays a three-field request.
+   */
+  is_root: z.boolean().optional(),
 });
 
 export const updateUserSchema = z
   .object({
     role: z.enum(ROLES).optional(),
+    is_root: z.boolean().optional(),
     is_active: z.boolean().optional(),
   })
   // An empty PATCH body is a caller bug -- almost always a typo'd field name,
   // which would otherwise return 200 having changed nothing.
-  .refine((body) => body.role !== undefined || body.is_active !== undefined, {
-    message: 'Provide at least one of: role, is_active',
-  });
+  .refine(
+    (body) =>
+      body.role !== undefined || body.is_root !== undefined || body.is_active !== undefined,
+    { message: 'Provide at least one of: role, is_root, is_active' },
+  );
 
 /**
  * One endpoint, two callers:

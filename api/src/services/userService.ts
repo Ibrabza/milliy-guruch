@@ -46,12 +46,22 @@ export async function listUsers(includeInactive: boolean): Promise<PublicUser[]>
 export async function createUser(input: CreateUserInput): Promise<PublicUser> {
   const passwordHash = await hashPassword(input.password);
 
+  // Omitted means "whatever the role implies": an administrator can edit and
+  // delete records, an accountant cannot. Sending is_root explicitly is how you
+  // create the one interesting case -- an administrator who maintains users and
+  // the catalogue but may not rewrite what has been posted.
+  const isRoot = input.is_root ?? input.role === 'root_admin';
+
+  if (isRoot && input.role !== 'root_admin') {
+    throw badRequest('is_root can only be granted to a root_admin');
+  }
+
   try {
     const { rows } = await query<PublicUser>(
-      `INSERT INTO users (email, full_name, password_hash, role)
-            VALUES ($1, $2, $3, $4)
+      `INSERT INTO users (email, full_name, password_hash, role, is_root)
+            VALUES ($1, $2, $3, $4, $5)
          RETURNING ${PUBLIC_USER_COLUMNS}`,
-      [input.email, input.full_name, passwordHash, input.role],
+      [input.email, input.full_name, passwordHash, input.role, isRoot],
     );
 
     // RETURNING with an explicit column list, so the hash that was just written
@@ -97,7 +107,25 @@ export async function updateUser(
     if (input.is_active === false) {
       throw forbidden('You cannot deactivate your own account');
     }
+    // Same reasoning as the role guard: the last root user revoking their own
+    // permission leaves nobody able to grant it back, and the only route out is
+    // an UPDATE run by hand against the database.
+    if (input.is_root === false) {
+      throw forbidden('You cannot revoke your own root permission');
+    }
   }
+
+  // Demotion takes the permission with it -- the database refuses an accountant
+  // with is_root (users_is_root_requires_root_admin), and a PATCH that set only
+  // `role` would otherwise fail with a constraint violation instead of doing
+  // the obvious thing. Asking for both at once is contradictory and says so.
+  const demoted = input.role !== undefined && input.role !== 'root_admin';
+
+  if (demoted && input.is_root === true) {
+    throw badRequest('is_root can only be granted to a root_admin');
+  }
+
+  const isRoot = demoted ? false : input.is_root;
 
   return withTransaction(async (client: PoolClient) => {
     const sets: string[] = [];
@@ -106,6 +134,10 @@ export async function updateUser(
     if (input.role !== undefined) {
       values.push(input.role);
       sets.push(`role = $${values.length}`);
+    }
+    if (isRoot !== undefined) {
+      values.push(isRoot);
+      sets.push(`is_root = $${values.length}`);
     }
     if (input.is_active !== undefined) {
       values.push(input.is_active);
@@ -136,7 +168,7 @@ export async function updateUser(
     // updated_at is maintained by the trg_users_touch trigger from 0002, so it
     // is not set here.
 
-    const roleChanged = input.role !== undefined;
+    const roleChanged = input.role !== undefined || isRoot !== undefined;
     const deactivated = input.is_active === false;
 
     if (roleChanged || deactivated) {

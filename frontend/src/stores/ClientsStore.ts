@@ -2,7 +2,15 @@ import { makeAutoObservable } from 'mobx';
 
 import { allocateClientPayments } from '../shared/lib/calc.ts';
 import type { ClientBalance, ClientLedger } from '../shared/lib/calc.ts';
-import type { Client, CreateClientInput, Id, Payment, Sale } from '../shared/api/types.ts';
+import type {
+  Client,
+  CreateClientInput,
+  Id,
+  Payment,
+  Sale,
+  UpdateClientInput,
+  UpdatePaymentInput,
+} from '../shared/api/types.ts';
 import type { DataStore } from './DataStore.ts';
 
 export interface ClientRow {
@@ -75,5 +83,24 @@ export class ClientsStore {
 
   addPayment(clientId: Id, amount: number, date: string) {
     return this.data.addPayment({ clientId, amount, date });
+  }
+
+  /* ── corrections, root permission only ──────────────────────────────── */
+
+  updateClient(clientId: Id, input: UpdateClientInput) {
+    return this.data.updateClient(clientId, input);
+  }
+
+  /** Their sales and payments stay in the ledger — see `DataStore`. */
+  removeClient(clientId: Id) {
+    return this.data.removeClient(clientId);
+  }
+
+  updatePayment(paymentId: Id, input: UpdatePaymentInput) {
+    return this.data.updatePayment(paymentId, input);
+  }
+
+  removePayment(paymentId: Id) {
+    return this.data.removePayment(paymentId);
   }
 }

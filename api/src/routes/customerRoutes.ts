@@ -9,7 +9,7 @@ import {
   updateCustomer,
 } from '../controllers/customerController.ts';
 import { wrap } from '../middleware/asyncHandler.ts';
-import { requireRole } from '../middleware/auth.ts';
+import { requireRole, requireRoot } from '../middleware/auth.ts';
 import { validate } from '../middleware/validate.ts';
 import {
   createCustomerSchema,
@@ -29,8 +29,14 @@ const router = Router();
  * and payment_terms_days are commercial terms rather than catalogue facts,
  * which is an argument for keeping them administrative. It stays restrictive
  * for now; loosening it is one word per route.
+ *
+ * Editing and deleting need the root permission on top of the role: a customer's
+ * orders, payments and outstanding balance all hang off the row, so changing or
+ * retiring one changes what the books say. See
+ * migrations/0016_root_permission.sql.
  */
 const rootAdminOnly = requireRole('root_admin');
+const rootOnly = requireRoot;
 
 router.get(
   '/',
@@ -46,11 +52,11 @@ router.post('/', rootAdminOnly, validate({ body: createCustomerSchema }), wrap(c
 
 router.patch(
   '/:id',
-  rootAdminOnly,
+  rootOnly,
   validate({ params: customerIdParams, body: updateCustomerSchema }),
   wrap(updateCustomer),
 );
 
-router.delete('/:id', rootAdminOnly, validate({ params: customerIdParams }), wrap(deleteCustomer));
+router.delete('/:id', rootOnly, validate({ params: customerIdParams }), wrap(deleteCustomer));
 
 export default router;

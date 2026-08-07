@@ -134,8 +134,11 @@ async function main(): Promise<void> {
 
   try {
     const { rows } = await query<PublicUser>(
-      `INSERT INTO users (email, full_name, password_hash, role)
-            VALUES ($1, $2, $3, 'root_admin')
+      // is_root as well as the role: this is the bootstrap account, and one that
+      // could not edit or delete a mis-keyed record would need a second account
+      // created before the system was usable.
+      `INSERT INTO users (email, full_name, password_hash, role, is_root)
+            VALUES ($1, $2, $3, 'root_admin', true)
          RETURNING ${PUBLIC_USER_COLUMNS}`,
       [input.email, input.full_name, passwordHash],
     );

@@ -16,6 +16,11 @@ import type {
   ItemType,
   Payment,
   Sale,
+  UpdateClientInput,
+  UpdateIncomeInput,
+  UpdateItemInput,
+  UpdatePaymentInput,
+  UpdateSaleInput,
 } from '../shared/api/types.ts';
 
 /**
@@ -141,13 +146,6 @@ export class DataStore {
     return item;
   }
 
-  async setItemMinQty(itemId: Id, minQty: number): Promise<void> {
-    const updated = await this.repository.updateItemMinQty({ itemId, minQty });
-    runInAction(() => {
-      this.replaceItem(updated);
-    });
-  }
-
   async addIncome(input: CreateIncomeInput): Promise<Income> {
     const { income, item } = await this.repository.createIncome(input);
     runInAction(() => {
@@ -184,8 +182,140 @@ export class DataStore {
     return payment;
   }
 
+  /* ── corrections ────────────────────────────────────────────────────────
+     Editing and deleting records that already exist. Every route behind these
+     needs the root permission, so the controls that reach them are drawn only
+     for `AuthStore.isRoot`.
+
+     Three things shape how they are written.
+
+     Stock is never recomputed here. The endpoints that move it return the
+     items they touched, post-transaction, and those are merged as-is — the
+     server posts compensating movements against an append-only ledger, and a
+     second opinion calculated in the browser could only ever disagree with it.
+
+     Nothing is applied optimistically. A `409` on a full, valid request is a
+     normal outcome — withdrawing a delivery whose goods have been sold, or
+     editing a sale to need stock that is not there — and it means nothing
+     changed at all. Waiting for the response is what keeps the screen and the
+     database telling the same story after one.
+
+     Failures are rethrown rather than parked in `this.error`. That field
+     belongs to the opening load, which has nowhere else to report; a rejected
+     edit is reported by the dialog the user is standing in, which can also
+     keep their typing.
+     ─────────────────────────────────────────────────────────────────────── */
+
+  async updateItem(itemId: Id, input: UpdateItemInput): Promise<void> {
+    const item = await this.repository.updateItem(itemId, input);
+    runInAction(() => {
+      this.replaceItem(item);
+    });
+  }
+
+  /**
+   * Removes an item, or retires it if any document ever named it.
+   *
+   * Only the item goes. Its deliveries stay in the ledger and so do the sales
+   * that included it — their lines carry their own quantity and price, so every
+   * total a client's balance was built from still holds. The stock it had is
+   * not written off: that is a write-off, a different statement about the
+   * world, and it would need its own document.
+   */
+  async removeItem(itemId: Id): Promise<void> {
+    await this.repository.deleteItem(itemId);
+    runInAction(() => {
+      this.items = this.items.filter((item) => item.id !== itemId);
+    });
+  }
+
+  async updateClient(clientId: Id, input: UpdateClientInput): Promise<void> {
+    const client = await this.repository.updateClient(clientId, input);
+    runInAction(() => {
+      const index = this.clients.findIndex((candidate) => candidate.id === clientId);
+      if (index >= 0) this.clients[index] = client;
+    });
+  }
+
+  /**
+   * Removes a client, or retires one with history.
+   *
+   * Their sales and payments stay exactly where they are — the server keeps
+   * them so the documents still resolve, and dropping them here would invent a
+   * different past than the one a reload shows. The sales ledger goes on
+   * listing those sales; it is the client that disappears.
+   */
+  async removeClient(clientId: Id): Promise<void> {
+    await this.repository.deleteClient(clientId);
+    runInAction(() => {
+      this.clients = this.clients.filter((client) => client.id !== clientId);
+    });
+  }
+
+  async updateSale(saleId: Id, input: UpdateSaleInput): Promise<void> {
+    const { sale, items } = await this.repository.updateSale(saleId, input);
+    runInAction(() => {
+      this.replaceSale(sale);
+      items.forEach((item) => this.replaceItem(item));
+    });
+  }
+
+  /** The goods return to the shelf; the till payment goes with the sale. */
+  async removeSale(saleId: Id): Promise<void> {
+    const { items } = await this.repository.deleteSale(saleId);
+    runInAction(() => {
+      this.sales = this.sales.filter((sale) => sale.id !== saleId);
+      items.forEach((item) => this.replaceItem(item));
+    });
+  }
+
+  async updateIncome(incomeId: Id, input: UpdateIncomeInput): Promise<void> {
+    const { income, item } = await this.repository.updateIncome(incomeId, input);
+    runInAction(() => {
+      this.replaceIncome(income);
+      this.replaceItem(item);
+    });
+  }
+
+  /**
+   * Withdraws a delivery. The item comes back re-priced as well as restocked —
+   * its price is whatever the most recent remaining delivery cost.
+   */
+  async removeIncome(incomeId: Id): Promise<void> {
+    const { item } = await this.repository.deleteIncome(incomeId);
+    runInAction(() => {
+      this.incomes = this.incomes.filter((income) => income.id !== incomeId);
+      this.replaceItem(item);
+    });
+  }
+
+  async updatePayment(paymentId: Id, input: UpdatePaymentInput): Promise<void> {
+    const payment = await this.repository.updatePayment(paymentId, input);
+    runInAction(() => {
+      const index = this.payments.findIndex((candidate) => candidate.id === paymentId);
+      if (index >= 0) this.payments[index] = payment;
+    });
+  }
+
+  async removePayment(paymentId: Id): Promise<void> {
+    await this.repository.deletePayment(paymentId);
+    runInAction(() => {
+      this.payments = this.payments.filter((payment) => payment.id !== paymentId);
+    });
+  }
+
   private replaceItem(item: Item): void {
     const index = this.items.findIndex((candidate) => candidate.id === item.id);
     if (index >= 0) this.items[index] = item;
+  }
+
+  private replaceSale(sale: Sale): void {
+    const index = this.sales.findIndex((candidate) => candidate.id === sale.id);
+    if (index >= 0) this.sales[index] = sale;
+  }
+
+  private replaceIncome(income: Income): void {
+    const index = this.incomes.findIndex((candidate) => candidate.id === income.id);
+    if (index >= 0) this.incomes[index] = income;
   }
 }

@@ -1,15 +1,19 @@
 import { observer } from 'mobx-react-lite';
 import { useState } from 'react';
-import { LuPencil, LuPlus } from 'react-icons/lu';
+import { LuPencil, LuPlus, LuTrash2 } from 'react-icons/lu';
 import { useNavigate, useParams } from 'react-router';
 
+import ConfirmDeleteDialog from '../../features/ConfirmDeleteDialog/ConfirmDeleteDialog.tsx';
+import EditIncomeDialog from '../../features/EditIncomeDialog/EditIncomeDialog.tsx';
 import EditItemDialog from '../../features/EditItemDialog/EditItemDialog.tsx';
+import type { Income } from '../../shared/api/types.ts';
 import { isLowStock, itemTotalValue } from '../../shared/lib/calc.ts';
 import { formatDate, formatMoney, formatQty } from '../../shared/lib/format.ts';
 import { routes } from '../../shared/lib/routes.ts';
 import Button from '../../shared/ui/Button/Button.tsx';
 import Icon from '../../shared/ui/Icon/Icon.tsx';
 import PageHeader, { BackLink, SectionTitle } from '../../shared/ui/PageHeader/PageHeader.tsx';
+import RowActions, { ActionsCell, ActionsHeader } from '../../shared/ui/RowActions/RowActions.tsx';
 import StatCard from '../../shared/ui/StatCard/StatCard.tsx';
 import Table, { Row, Td, Th } from '../../shared/ui/Table/Table.tsx';
 import Tag from '../../shared/ui/Tag/Tag.tsx';
@@ -17,11 +21,15 @@ import { useStore } from '../../stores/useStore.ts';
 import styles from './ItemDetail.module.css';
 
 function ItemDetail() {
-  const { warehouse } = useStore();
+  const { auth, warehouse } = useStore();
   const { itemId } = useParams();
   const navigate = useNavigate();
   const [editOpen, setEditOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [editingIncome, setEditingIncome] = useState<Income | null>(null);
+  const [deletingIncome, setDeletingIncome] = useState<Income | null>(null);
 
+  const canManage = auth.isRoot;
   const item = warehouse.itemById(itemId);
 
   if (!item) {
@@ -44,10 +52,22 @@ function ItemDetail() {
         badge={isLowStock(item) ? <Tag tone="warn" large>МАЛО</Tag> : undefined}
         actions={
           <>
-            <Button type="secondary" onClick={() => setEditOpen(true)}>
-              <Icon glyph={LuPencil} size={14} />
-              Редактировать
-            </Button>
+            {canManage && (
+              <>
+                <Button type="secondary" onClick={() => setEditOpen(true)}>
+                  <Icon glyph={LuPencil} size={14} />
+                  Редактировать
+                </Button>
+                <Button
+                  type="secondary"
+                  className={styles.deleteButton}
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  <Icon glyph={LuTrash2} size={14} />
+                  Удалить
+                </Button>
+              </>
+            )}
             <Button type="primary" onClick={() => void navigate(routes.addIncome(item.id))}>
               <Icon glyph={LuPlus} size={16} strokeWidth={2} />
               Добавить приход
@@ -77,6 +97,7 @@ function ItemDetail() {
               <Th numeric>Получено</Th>
               <Th numeric>Цена / ед.</Th>
               <Th numeric>Оплачено всего</Th>
+              {canManage && <ActionsHeader />}
             </tr>
           </thead>
           <tbody>
@@ -86,6 +107,15 @@ function ItemDetail() {
                 <Td numeric>{formatQty(income.qty, item.unit)}</Td>
                 <Td numeric>{formatMoney(income.price)}</Td>
                 <Td numeric>{formatMoney(income.qty * income.price)}</Td>
+                {canManage && (
+                  <ActionsCell>
+                    <RowActions
+                      subject="приход"
+                      onEdit={() => setEditingIncome(income)}
+                      onDelete={() => setDeletingIncome(income)}
+                    />
+                  </ActionsCell>
+                )}
               </Row>
             ))}
           </tbody>
@@ -93,6 +123,57 @@ function ItemDetail() {
       )}
 
       {editOpen && <EditItemDialog item={item} onClose={() => setEditOpen(false)} />}
+
+      {deleteOpen && (
+        <ConfirmDeleteDialog
+          title="Удалить товар?"
+          consequence="Товар исчезнет из списка. Приходы и продажи с ним останутся в истории, а остаток на складе не списывается."
+          onConfirm={async () => {
+            await warehouse.removeItem(item.id);
+            // Nothing left to stand on once the item is gone.
+            void navigate(routes.warehouse);
+          }}
+          onClose={() => setDeleteOpen(false)}
+        >
+          {item.name} — {formatQty(item.quantity, item.unit)} на складе
+        </ConfirmDeleteDialog>
+      )}
+
+      {editingIncome && (
+        <EditIncomeDialog
+          income={editingIncome}
+          item={item}
+          onClose={() => setEditingIncome(null)}
+        />
+      )}
+
+      {deletingIncome && (
+        <ConfirmDeleteDialog
+          title="Удалить приход?"
+          // Two consequences people do not expect: the goods come off the
+          // shelf, and the price falls back to the previous delivery's. When
+          // the goods are no longer there to take back the server refuses, so
+          // this says that instead of promising a negative shelf — and the
+          // dialog reports the refusal itself if it happens anyway.
+          consequence={
+            item.quantity < deletingIncome.qty
+              ? `На складе только ${formatQty(item.quantity, item.unit)} из ` +
+                `${formatQty(deletingIncome.qty, item.unit)} этого прихода — остальное уже ` +
+                'продано, и сервер откажет в удалении.'
+              : `Запас «${item.name}» уменьшится на ${formatQty(deletingIncome.qty, item.unit)} — ` +
+                `до ${formatQty(item.quantity - deletingIncome.qty, item.unit)}. ` +
+                'Цена товара вернётся к цене предыдущего прихода.'
+          }
+          onConfirm={async () => {
+            await warehouse.removeIncome(deletingIncome.id);
+            setDeletingIncome(null);
+          }}
+          onClose={() => setDeletingIncome(null)}
+        >
+          {formatDate(deletingIncome.date)} · {formatQty(deletingIncome.qty, item.unit)} ·{' '}
+          {formatMoney(deletingIncome.qty * deletingIncome.price)}
+        </ConfirmDeleteDialog>
+      )}
     </>
   );
 }

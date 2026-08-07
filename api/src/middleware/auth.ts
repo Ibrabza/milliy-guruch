@@ -1,6 +1,6 @@
 import type { Request, RequestHandler } from 'express';
 
-import type { PublicUser, Role } from '../domain/user.ts';
+import { hasRootPermission, type PublicUser, type Role } from '../domain/user.ts';
 import { forbidden, unauthorized } from '../errors.ts';
 import { destroySession } from '../session.ts';
 import { findActiveUserById } from '../services/userService.ts';
@@ -117,6 +117,36 @@ export function requireRole(...allowed: Role[]): RequestHandler<any, any, any, a
     next();
   };
 }
+
+/**
+ * The gate on rewriting history.
+ *
+ * `requireRole('root_admin')` answers "may this person administer the system".
+ * This answers the narrower question "may this person change or remove a record
+ * that has already been posted" -- editing a sale, deleting a delivery,
+ * retiring a client that documents point at. See
+ * migrations/0016_root_permission.sql for why the two are separate.
+ *
+ * Mounted on every PATCH and DELETE that touches an existing record. Creating
+ * things stays with root_admin, and the counter's own postings (a sale, a
+ * delivery, a payment) stay open to accountants -- an accountant who could not
+ * record the day's work could not do the job.
+ *
+ * The same `any` type parameters as requireRole, for the same reason.
+ */
+export const requireRoot: RequestHandler<any, any, any, any> = (req, _res, next) => {
+  if (req.user === undefined) {
+    return next(unauthorized());
+  }
+
+  if (!hasRootPermission(req.user)) {
+    return next(
+      forbidden('This action requires the root permission (изменение и удаление записей)'),
+    );
+  }
+
+  next();
+};
 
 /**
  * ---------------------------------------------------------------------------

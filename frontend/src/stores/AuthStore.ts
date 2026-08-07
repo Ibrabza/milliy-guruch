@@ -27,6 +27,26 @@ export class AuthStore {
     return this.user !== null;
   }
 
+  /**
+   * Whether this user may correct or remove existing records.
+   *
+   * Everyone signed in can *add* — an accountant records sales, deliveries and
+   * payments all day. Rewriting or deleting one is a different act: it changes
+   * figures other people have already read and acted on, and every `PATCH` and
+   * `DELETE` in the API requires the root permission for it. The controls are
+   * absent, not disabled, for anyone else: a button guaranteed to come back
+   * `403` should not be on the screen.
+   *
+   * The test mirrors the server's own (`hasRootPermission`), and it is
+   * deliberately not `role === 'root_admin'`: the permission is a narrowing of
+   * that role, so an administrator can hold the role with `is_root` withheld —
+   * they maintain users and the catalogue but may not rewrite the books. Gating
+   * on the role alone would offer all of them controls the server refuses.
+   */
+  get isRoot(): boolean {
+    return this.user !== null && this.user.is_root && this.user.role === 'root_admin';
+  }
+
   /** What the sidebar shows. Falls back to the address if no name is set. */
   get displayName(): string {
     if (!this.user) return '';
