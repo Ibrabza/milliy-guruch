@@ -27,6 +27,8 @@ interface IRow {
   onClick?: () => void;
   /** Tightens the vertical padding, for rows made of form controls. */
   compact?: boolean;
+  /** For a row the page wants to mark out — a client over their debt limit. */
+  className?: string;
 }
 
 /**
@@ -37,8 +39,12 @@ interface IRow {
  * assistive tech. It gains a tab stop and Enter/Space handling instead, so the
  * design's click-anywhere-on-the-row target is reachable without a mouse.
  */
-export function Row({ children, onClick, compact }: IRow) {
-  const classes = [compact ? styles.compact : '', onClick ? styles.clickable : '']
+export function Row({ children, onClick, compact, className }: IRow) {
+  const classes = [
+    compact ? styles.compact : '',
+    onClick ? styles.clickable : '',
+    className ?? '',
+  ]
     .filter(Boolean)
     .join(' ');
 

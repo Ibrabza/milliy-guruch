@@ -7,13 +7,19 @@ import {
   createItemType,
   createPayment,
   createSale,
+  createSupplier,
+  createSupplierPayment,
   deleteClient,
   deleteIncome,
   deleteItem,
   deleteItemType,
   deletePayment,
   deleteSale,
+  deleteSupplier,
+  deleteSupplierPayment,
   getSnapshot,
+  getSupplier,
+  listSuppliers,
   updateClient,
   updateIncome,
   updateItem,
@@ -21,6 +27,8 @@ import {
   updateItemType,
   updatePayment,
   updateSale,
+  updateSupplier,
+  updateSupplierPayment,
 } from '../controllers/wholesaleController.ts';
 import { wrap } from '../middleware/asyncHandler.ts';
 import { requireRoot } from '../middleware/auth.ts';
@@ -33,11 +41,15 @@ import {
   createItemTypeSchema,
   createPaymentSchema,
   createSaleSchema,
+  createSupplierPaymentSchema,
+  createSupplierSchema,
   incomeIdParams,
   itemIdParams,
   itemTypeIdParams,
   paymentIdParams,
   saleIdParams,
+  supplierIdParams,
+  supplierPaymentIdParams,
   updateClientSchema,
   updateIncomeSchema,
   updateItemMinQtySchema,
@@ -45,6 +57,8 @@ import {
   updateItemTypeSchema,
   updatePaymentSchema,
   updateSaleSchema,
+  updateSupplierPaymentSchema,
+  updateSupplierSchema,
 } from '../schemas/wholesale.ts';
 
 const router = Router();
@@ -178,6 +192,56 @@ router.patch(
 );
 
 router.delete('/sales/:id', rootOnly, validate({ params: saleIdParams }), wrap(deleteSale));
+
+/* ── suppliers ────────────────────────────────────────────────────────────
+   The supplier page. Reads are open to everyone who can log in -- an accountant
+   recording a delivery has to be able to pick who it came from, and knowing
+   what the business owes is not privileged information inside the business.
+
+   Creating a supplier and recording a payment to one are postings, so they sit
+   with the other postings. Changing or removing either is an edit, so it sits
+   behind the root permission with every other edit.
+   ───────────────────────────────────────────────────────────────────────── */
+
+router.get('/suppliers', wrap(listSuppliers));
+
+router.get('/suppliers/:id', validate({ params: supplierIdParams }), wrap(getSupplier));
+
+router.post('/suppliers', validate({ body: createSupplierSchema }), wrap(createSupplier));
+
+router.patch(
+  '/suppliers/:id',
+  rootOnly,
+  validate({ params: supplierIdParams, body: updateSupplierSchema }),
+  wrap(updateSupplier),
+);
+
+router.delete(
+  '/suppliers/:id',
+  rootOnly,
+  validate({ params: supplierIdParams }),
+  wrap(deleteSupplier),
+);
+
+router.post(
+  '/supplier-payments',
+  validate({ body: createSupplierPaymentSchema }),
+  wrap(createSupplierPayment),
+);
+
+router.patch(
+  '/supplier-payments/:id',
+  rootOnly,
+  validate({ params: supplierPaymentIdParams, body: updateSupplierPaymentSchema }),
+  wrap(updateSupplierPayment),
+);
+
+router.delete(
+  '/supplier-payments/:id',
+  rootOnly,
+  validate({ params: supplierPaymentIdParams }),
+  wrap(deleteSupplierPayment),
+);
 
 /* ── payments ─────────────────────────────────────────────────────────── */
 

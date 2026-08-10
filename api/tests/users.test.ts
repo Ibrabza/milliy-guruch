@@ -9,6 +9,7 @@ import {
   createTestUser,
   loginAs,
   resetDatabase,
+  sharedServer,
 } from './helpers.ts';
 
 after(closeDatabase);
@@ -44,7 +45,7 @@ describe('role enforcement on protected routes', () => {
   });
 
   it('rejects an unauthenticated request with 401', async () => {
-    const response = await request(app).get('/api/users');
+    const response = await request(sharedServer()).get('/api/users');
 
     assert.equal(response.status, 401);
     assert.equal(response.body.error.code, 'unauthorized');
@@ -92,7 +93,7 @@ describe('POST /api/users', () => {
     assert.equal(created.body.user.role, 'accountant');
     assert.doesNotMatch(created.text, /\$argon2/);
 
-    const login = await request(app)
+    const login = await request(sharedServer())
       .post('/api/auth/login')
       .send({ email: 'nodira@example.com', password: 'a-valid-long-password' });
 
@@ -259,12 +260,12 @@ describe('POST /api/users/:id/password', () => {
 
     assert.equal(response.status, 204);
 
-    const oldPassword = await request(app)
+    const oldPassword = await request(sharedServer())
       .post('/api/auth/login')
       .send({ email: worker.email, password: worker.password });
     assert.equal(oldPassword.status, 401);
 
-    const newPassword = await request(app)
+    const newPassword = await request(sharedServer())
       .post('/api/auth/login')
       .send({ email: worker.email, password: NEW_PASSWORD });
     assert.equal(newPassword.status, 200);
@@ -331,7 +332,7 @@ describe('POST /api/users/:id/password', () => {
     assert.equal(await countSessions(worker.id), 0);
     assert.equal((await workerClient.get('/api/auth/me')).status, 401);
 
-    const login = await request(app)
+    const login = await request(sharedServer())
       .post('/api/auth/login')
       .send({ email: worker.email, password: NEW_PASSWORD });
     assert.equal(login.status, 200);
@@ -349,7 +350,7 @@ describe('POST /api/users/:id/password', () => {
     assert.equal(response.status, 403);
 
     // And the victim's password is untouched.
-    const login = await request(app)
+    const login = await request(sharedServer())
       .post('/api/auth/login')
       .send({ email: victim.email, password: victim.password });
     assert.equal(login.status, 200);

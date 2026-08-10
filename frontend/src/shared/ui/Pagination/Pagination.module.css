@@ -1,0 +1,36 @@
+.bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+}
+
+.range {
+    font-size: 13.5px;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* Square, like the icon buttons in a table row, but keeping the secondary
+   button's border so it reads as a control rather than a glyph. */
+.step {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+}
+
+.page {
+    font-size: 13.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    min-width: 56px;
+    text-align: center;
+}

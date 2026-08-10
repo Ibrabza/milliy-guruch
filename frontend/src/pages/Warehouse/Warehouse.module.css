@@ -1,3 +1,19 @@
+/* The page's summary row. Capped rather than stretched: two figures spread
+   across a wide screen stop reading as a pair. */
+.stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    max-width: 520px;
+    margin-bottom: 36px;
+}
+
+@media (max-width: 640px) {
+    .stats {
+        grid-template-columns: 1fr;
+    }
+}
+
 .lowStockHeading {
     margin: 0 0 14px;
     color: var(--color-warn-text);

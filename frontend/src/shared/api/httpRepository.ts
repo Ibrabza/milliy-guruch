@@ -1,6 +1,7 @@
 import { http } from './http.ts';
 import type { Repository } from './repository.ts';
 import type {
+  AppSettings,
   Client,
   CreateClientInput,
   CreateIncomeInput,
@@ -8,6 +9,8 @@ import type {
   CreateItemTypeInput,
   CreatePaymentInput,
   CreateSaleInput,
+  CreateSupplierInput,
+  CreateSupplierPaymentInput,
   Id,
   Income,
   Item,
@@ -15,11 +18,18 @@ import type {
   Payment,
   Sale,
   Snapshot,
+  Supplier,
+  SupplierDetail,
+  SupplierPayment,
+  SupplierSummary,
   UpdateClientInput,
   UpdateIncomeInput,
   UpdateItemInput,
   UpdatePaymentInput,
   UpdateSaleInput,
+  UpdateSettingsInput,
+  UpdateSupplierInput,
+  UpdateSupplierPaymentInput,
 } from './types.ts';
 
 /**
@@ -143,5 +153,68 @@ export class HttpRepository implements Repository {
 
   async deletePayment(paymentId: Id): Promise<void> {
     await http.delete(`/wholesale/payments/${paymentId}`);
+  }
+
+  /**
+   * `/settings`, not `/wholesale/settings`: these belong to the business rather
+   * than to the counter, and the snapshot carries a copy only so the screens do
+   * not need a second request for one number.
+   */
+  async updateSettings(input: UpdateSettingsInput): Promise<AppSettings> {
+    const response = await http.patch<{ settings: AppSettings }>('/settings', input);
+    return response.data.settings;
+  }
+
+  /* ── suppliers ──────────────────────────────────────────────────────── */
+
+  /** Note the bare envelopes: these two answer the object itself, unwrapped. */
+  async loadSuppliers(): Promise<SupplierSummary> {
+    const response = await http.get<SupplierSummary>('/wholesale/suppliers');
+    return response.data;
+  }
+
+  async loadSupplier(supplierId: Id): Promise<SupplierDetail> {
+    const response = await http.get<SupplierDetail>(`/wholesale/suppliers/${supplierId}`);
+    return response.data;
+  }
+
+  async createSupplier(input: CreateSupplierInput): Promise<Supplier> {
+    const response = await http.post<{ supplier: Supplier }>('/wholesale/suppliers', input);
+    return response.data.supplier;
+  }
+
+  async updateSupplier(supplierId: Id, input: UpdateSupplierInput): Promise<Supplier> {
+    const response = await http.patch<{ supplier: Supplier }>(
+      `/wholesale/suppliers/${supplierId}`,
+      input,
+    );
+    return response.data.supplier;
+  }
+
+  async deleteSupplier(supplierId: Id): Promise<void> {
+    await http.delete(`/wholesale/suppliers/${supplierId}`);
+  }
+
+  async createSupplierPayment(input: CreateSupplierPaymentInput): Promise<SupplierPayment> {
+    const response = await http.post<{ payment: SupplierPayment }>(
+      '/wholesale/supplier-payments',
+      input,
+    );
+    return response.data.payment;
+  }
+
+  async updateSupplierPayment(
+    paymentId: Id,
+    input: UpdateSupplierPaymentInput,
+  ): Promise<SupplierPayment> {
+    const response = await http.patch<{ payment: SupplierPayment }>(
+      `/wholesale/supplier-payments/${paymentId}`,
+      input,
+    );
+    return response.data.payment;
+  }
+
+  async deleteSupplierPayment(paymentId: Id): Promise<void> {
+    await http.delete(`/wholesale/supplier-payments/${paymentId}`);
   }
 }

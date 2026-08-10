@@ -29,6 +29,10 @@ if (!config.isTest) {
  * will make the truncate fail loudly rather than silently leaving rows behind.
  */
 const TABLES = [
+  'expenses',
+  'staff',
+  'supplier_payments',
+  'customer_payments',
   'stock_reservations',
   'stock_movements',
   'stock_balances',
@@ -57,7 +61,24 @@ const TABLES = [
   'suppliers',
   'session',
   'users',
+  // Listed because CASCADE would take it anyway: app_settings.updated_by
+  // references users, so truncating users empties this table whether it is
+  // named here or not. Naming it keeps this list an honest inventory of what
+  // the reset touches -- and RESTORE_SINGLETONS below puts the row back.
+  'app_settings',
 ].join(', ');
+
+/**
+ * Rows that must exist for the application to work at all, recreated after the
+ * truncate.
+ *
+ * `app_settings` holds exactly one row, pinned to id = 1, and every reader is
+ * written to assume it is there -- see src/services/settingsService.ts, which
+ * treats its absence as an unmigrated database rather than a case to handle.
+ * That assumption is what the CHECK in migration 0018 buys, and it stays true
+ * in tests only if the reset restores what CASCADE removes.
+ */
+const RESTORE_SINGLETONS = `INSERT INTO app_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING`;
 
 let schemaReady = false;
 
@@ -100,6 +121,7 @@ export async function truncateAllTables(): Promise<void> {
     await client.query('ALTER TABLE stock_movements DISABLE TRIGGER USER');
     try {
       await client.query(`TRUNCATE ${TABLES} RESTART IDENTITY CASCADE`);
+      await client.query(RESTORE_SINGLETONS);
     } finally {
       await client.query('ALTER TABLE stock_movements ENABLE TRIGGER USER');
     }

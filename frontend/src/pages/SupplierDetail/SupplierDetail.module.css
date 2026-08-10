@@ -1,0 +1,52 @@
+.stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    max-width: 760px;
+    margin-bottom: 28px;
+}
+
+@media (max-width: 760px) {
+    .stats {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Two ledgers, not one merged list: a payment against a balance is not a
+   transaction on any single delivery. */
+.deliveries {
+    margin-bottom: 34px;
+}
+
+/* An overpayment is legitimate but unusual, so it gets a sentence rather than
+   leaving a minus sign to carry the whole meaning. */
+.overpaid {
+    margin: -8px 0 28px;
+    padding: 10px 14px;
+    max-width: 760px;
+    border-radius: var(--radius-md);
+    background-color: var(--color-accent-soft);
+    color: var(--color-accent-active);
+    font-size: 13.5px;
+    line-height: 1.45;
+}
+
+/* Where an edit control would be, on a payment that cannot be edited here. */
+.throughDelivery {
+    display: block;
+    text-align: right;
+    font-size: 12.5px;
+    color: var(--color-text-subtle);
+    white-space: nowrap;
+}
+
+.deleteButton:hover:not(:disabled) {
+    color: var(--color-danger);
+    border-color: var(--color-danger);
+    background-color: var(--color-danger-bg);
+}
+
+.empty {
+    color: var(--color-text-muted);
+    font-size: 14px;
+}

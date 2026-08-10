@@ -54,6 +54,8 @@ const unitPrice = z
 export const itemIdParams = idParams('Item id');
 export const itemTypeIdParams = idParams('Item type id');
 export const clientIdParams = idParams('Client id');
+export const supplierIdParams = idParams('Supplier id');
+export const supplierPaymentIdParams = idParams('Supplier payment id');
 export const incomeIdParams = idParams('Income id');
 export const saleIdParams = idParams('Sale id');
 export const paymentIdParams = idParams('Payment id');
@@ -83,6 +85,34 @@ export const createIncomeSchema = z.object({
   itemId: idField('Item id'),
   qty: quantity,
   price: money,
+  date: isoDate,
+  /**
+   * Who the goods came from.
+   *
+   * Optional, and that is a compatibility decision rather than a design one: a
+   * delivery has always had a supplier in the schema, and before this the
+   * service silently resolved a default one because the screens captured
+   * nothing. Callers that still send nothing keep that behaviour; anything that
+   * names a supplier gets a delivery that shows up on the right balance.
+   */
+  supplierId: idField('Supplier id').optional(),
+  /**
+   * Handed over on arrival. The mirror of a sale's `paidAtSale`.
+   *
+   * Defaults to nothing paid, which is the common case at a wholesale counter:
+   * goods arrive, the invoice is settled later.
+   */
+  paidAtIncome: money.optional(),
+});
+
+export const createSupplierSchema = z.object({
+  name: name('Название поставщика'),
+  phone: z.string().trim().min(1, { message: 'Телефон обязателен' }).max(50),
+});
+
+export const createSupplierPaymentSchema = z.object({
+  supplierId: idField('Supplier id'),
+  amount: money.refine((value) => value > 0, { message: 'Сумма должна быть больше нуля' }),
   date: isoDate,
 });
 
@@ -168,8 +198,29 @@ export const updateIncomeSchema = z
     qty: quantity.optional(),
     price: money.optional(),
     date: isoDate.optional(),
+    supplierId: idField('Supplier id').optional(),
+    paidAtIncome: money.optional(),
   })
-  .refine(nonEmptyPatch, { message: 'Укажите хотя бы одно поле: qty, price, date' });
+  .refine(nonEmptyPatch, {
+    message: 'Укажите хотя бы одно поле: qty, price, date, supplierId, paidAtIncome',
+  });
+
+export const updateSupplierSchema = z
+  .object({
+    name: name('Название поставщика').optional(),
+    phone: z.string().trim().min(1, { message: 'Телефон обязателен' }).max(50).optional(),
+  })
+  .refine(nonEmptyPatch, { message: 'Укажите хотя бы одно поле: name, phone' });
+
+export const updateSupplierPaymentSchema = z
+  .object({
+    supplierId: idField('Supplier id').optional(),
+    amount: money
+      .refine((value) => value > 0, { message: 'Сумма должна быть больше нуля' })
+      .optional(),
+    date: isoDate.optional(),
+  })
+  .refine(nonEmptyPatch, { message: 'Укажите хотя бы одно поле: supplierId, amount, date' });
 
 export const updateClientSchema = z
   .object({
@@ -223,6 +274,8 @@ export type CreateIncomeInput = z.infer<typeof createIncomeSchema>;
 export type CreateClientInput = z.infer<typeof createClientSchema>;
 export type CreateSaleInput = z.infer<typeof createSaleSchema>;
 export type CreatePaymentInput = z.infer<typeof createPaymentSchema>;
+export type CreateSupplierInput = z.infer<typeof createSupplierSchema>;
+export type CreateSupplierPaymentInput = z.infer<typeof createSupplierPaymentSchema>;
 
 export type UpdateItemTypeInput = z.infer<typeof updateItemTypeSchema>;
 export type UpdateItemInput = z.infer<typeof updateItemSchema>;
@@ -231,3 +284,5 @@ export type UpdateIncomeInput = z.infer<typeof updateIncomeSchema>;
 export type UpdateClientInput = z.infer<typeof updateClientSchema>;
 export type UpdateSaleInput = z.infer<typeof updateSaleSchema>;
 export type UpdatePaymentInput = z.infer<typeof updatePaymentSchema>;
+export type UpdateSupplierInput = z.infer<typeof updateSupplierSchema>;
+export type UpdateSupplierPaymentInput = z.infer<typeof updateSupplierPaymentSchema>;

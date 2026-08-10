@@ -105,4 +105,31 @@ export const config = {
     .split(',')
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0),
+  /**
+   * ---------------------------------------------------------------------------
+   * Telegram sale notifications
+   * ---------------------------------------------------------------------------
+   *
+   * Both values are secrets and neither has a default. The bot token is a
+   * bearer credential for the whole bot -- anyone holding it can read every
+   * message the bot can see and post as it -- so it lives in the environment
+   * with SESSION_SECRET and the database password, never in the repository.
+   *
+   * `enabled` is a derived flag rather than a third variable. A separate
+   * TELEGRAM_ENABLED would eventually disagree with whether the credentials are
+   * actually present, and the failure mode of that disagreement is a server
+   * that thinks it is notifying and is not. Configured means enabled.
+   *
+   * Unconfigured is a supported state, not a broken one: development and the
+   * test suite run without credentials and simply do not notify. That is what
+   * keeps `npm test` from needing network access, and it is why nothing here
+   * throws on a missing value the way resolveSessionSecret does in production.
+   */
+  telegram: {
+    botToken: process.env.TELEGRAM_BOT_TOKEN ?? '',
+    chatId: process.env.TELEGRAM_CHAT_ID ?? '',
+    get enabled(): boolean {
+      return this.botToken.length > 0 && this.chatId.length > 0;
+    },
+  },
 } as const;

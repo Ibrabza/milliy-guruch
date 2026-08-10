@@ -1,4 +1,5 @@
 import type {
+  AppSettings,
   Client,
   CreateClientInput,
   CreateIncomeInput,
@@ -6,6 +7,8 @@ import type {
   CreateItemTypeInput,
   CreatePaymentInput,
   CreateSaleInput,
+  CreateSupplierInput,
+  CreateSupplierPaymentInput,
   Id,
   Income,
   Item,
@@ -13,11 +16,18 @@ import type {
   Payment,
   Sale,
   Snapshot,
+  Supplier,
+  SupplierDetail,
+  SupplierPayment,
+  SupplierSummary,
   UpdateClientInput,
   UpdateIncomeInput,
   UpdateItemInput,
   UpdatePaymentInput,
   UpdateSaleInput,
+  UpdateSettingsInput,
+  UpdateSupplierInput,
+  UpdateSupplierPaymentInput,
 } from './types.ts';
 
 /**
@@ -96,4 +106,45 @@ export interface Repository {
   updatePayment(paymentId: Id, input: UpdatePaymentInput): Promise<Payment>;
 
   deletePayment(paymentId: Id): Promise<void>;
+
+  /**
+   * Business-wide settings. Root permission, like every other write above —
+   * this one changes what every screen in the building draws, so it is the same
+   * class of act as editing a record.
+   *
+   * There is no read here: the settings arrive with `load()`, in the snapshot.
+   */
+  updateSettings(input: UpdateSettingsInput): Promise<AppSettings>;
+
+  /* ── suppliers ──────────────────────────────────────────────────────────
+     Their balances are the server's arithmetic, not ours — see the note on
+     `SupplierBalance`. Both reads below are derived, so they go stale after
+     any write touching a delivery or a payment and are re-read rather than
+     patched.
+     ─────────────────────────────────────────────────────────────────────── */
+
+  /** Every supplier with their balance, plus the same figures summed. */
+  loadSuppliers(): Promise<SupplierSummary>;
+
+  /** One supplier, their deliveries, and every payment including on-arrival. */
+  loadSupplier(supplierId: Id): Promise<SupplierDetail>;
+
+  createSupplier(input: CreateSupplierInput): Promise<Supplier>;
+  updateSupplier(supplierId: Id, input: UpdateSupplierInput): Promise<Supplier>;
+
+  /** Removes a supplier with no history, retires one that a receipt names. */
+  deleteSupplier(supplierId: Id): Promise<void>;
+
+  createSupplierPayment(input: CreateSupplierPaymentInput): Promise<SupplierPayment>;
+
+  /**
+   * Standalone payments only. Money paid on arrival answers `409` with
+   * `field: "paidAtIncome"` — it belongs to its delivery and is changed there.
+   */
+  updateSupplierPayment(
+    paymentId: Id,
+    input: UpdateSupplierPaymentInput,
+  ): Promise<SupplierPayment>;
+
+  deleteSupplierPayment(paymentId: Id): Promise<void>;
 }

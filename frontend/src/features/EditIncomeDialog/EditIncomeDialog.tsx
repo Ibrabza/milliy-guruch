@@ -10,6 +10,7 @@ import Field from '../../shared/ui/Field/Field.tsx';
 import FormError from '../../shared/ui/FormError/FormError.tsx';
 import Input from '../../shared/ui/Input/Input.tsx';
 import MoneyInput from '../../shared/ui/MoneyInput/MoneyInput.tsx';
+import Select from '../../shared/ui/Select/Select.tsx';
 import { useStore } from '../../stores/useStore.ts';
 import styles from './EditIncomeDialog.module.css';
 
@@ -34,28 +35,47 @@ interface IEditIncomeDialog {
  * the `409` behind it if the shelf moves while this dialog is open.
  */
 function EditIncomeDialog({ income, item, onClose }: IEditIncomeDialog) {
-  const { warehouse } = useStore();
+  const { suppliers, warehouse } = useStore();
   const [qty, setQty] = useState(String(income.qty));
   const [price, setPrice] = useState(String(income.price));
   const [date, setDate] = useState(income.date);
+  const [supplierId, setSupplierId] = useState(income.supplierId);
+  const [paid, setPaid] = useState(String(income.paidAtIncome));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const qtyValue = parseNumber(qty);
   const priceValue = parseNumber(price);
+  const paidValue = Math.min(parseNumber(paid), qtyValue * priceValue);
   const delta = qtyValue - income.qty;
   // Taking goods back needs them to still be there. Anything this delivery
   // brought that has since been sold cannot be withdrawn.
   const shortfall = delta < 0 ? Math.max(-delta - item.quantity, 0) : 0;
   const canSubmit =
-    qty.trim() !== '' && qtyValue > 0 && priceValue >= 0 && date !== '' && shortfall === 0 && !saving;
+    qty.trim() !== '' &&
+    qtyValue > 0 &&
+    priceValue >= 0 &&
+    date !== '' &&
+    supplierId !== '' &&
+    shortfall === 0 &&
+    !saving;
 
   const submit = async () => {
     if (!canSubmit) return;
     setSaving(true);
     setError(null);
     try {
-      await warehouse.updateIncome(income.id, { qty: qtyValue, price: priceValue, date });
+      await warehouse.updateIncome(income.id, {
+        qty: qtyValue,
+        price: priceValue,
+        date,
+        supplierId,
+        paidAtIncome: paidValue,
+      });
+      // Both the delivery's total and the money paid on arrival belong to a
+      // supplier's balance, and changing the supplier moves both — so whatever
+      // the server now says about them has to be re-read.
+      void suppliers.load();
       onClose();
     } catch (cause) {
       setError(describeError(cause, 'Не удалось сохранить приход'));
@@ -106,6 +126,25 @@ function EditIncomeDialog({ income, item, onClose }: IEditIncomeDialog) {
             onChange={(event) => setDate(event.target.value)}
           />
         )}
+      </Field>
+
+      {/* Changing this moves the delivery *and* the money paid on arrival to
+          the other supplier: booking a delivery against the wrong one
+          overstates their debt and understates somebody else's. */}
+      <Field label="Поставщик">
+        {(id) => (
+          <Select
+            id={id}
+            placeholder="Выберите поставщика…"
+            options={suppliers.supplierOptions}
+            value={supplierId}
+            onChange={(event) => setSupplierId(event.target.value)}
+          />
+        )}
+      </Field>
+
+      <Field label="Оплачено при поставке">
+        {(id) => <MoneyInput id={id} value={paid} onValueChange={setPaid} />}
       </Field>
 
       <div className={styles.summary}>

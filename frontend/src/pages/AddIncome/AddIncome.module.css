@@ -31,3 +31,36 @@
     font-weight: 800;
     font-variant-numeric: tabular-nums;
 }
+
+/* What the delivery leaves owing, under the total it is derived from. Coloured
+   like debt everywhere else in the app. */
+.owedLine {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-top: -6px;
+}
+
+.owedValue {
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-danger);
+}
+
+/* The picker plus its "+" button, exactly as the item-type field is built. */
+.supplierRow {
+    display: flex;
+    gap: 8px;
+}
+
+.supplierRow select {
+    flex: 1;
+    min-width: 0;
+}
+
+.addSupplier {
+    flex: none;
+    width: 42px;
+    padding: 0;
+}

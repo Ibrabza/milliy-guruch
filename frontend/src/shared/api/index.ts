@@ -42,6 +42,21 @@ export type {
   WarehouseSortKey,
 } from './warehouses.service.ts';
 
+export { staffService, expensesService, STAFF_SORT_KEYS, EXPENSE_SORT_KEYS } from './staff.service.ts';
+export type {
+  CreateExpenseInput,
+  CreateStaffInput,
+  Expense,
+  ExpenseFilters,
+  ExpenseListResult,
+  ExpenseSortKey,
+  ListStaffParams,
+  Staff,
+  StaffSortKey,
+  UpdateExpenseInput,
+  UpdateStaffInput,
+} from './staff.service.ts';
+
 export { healthService } from './health.service.ts';
 export type { HealthStatus } from './health.service.ts';
 

@@ -8,12 +8,16 @@ the handlers. Base URL in development is `http://localhost:3000`.
 - [Service](#service)
 - [Authentication](#authentication)
 - [Users](#users)
+- [Settings](#settings)
 - [Warehouses](#warehouses)
 - [Stock](#stock-no-http-layer)
 
 The wholesale counter's own endpoints — items, deliveries, clients, sales,
-payments, and the edit/delete operations on all of them — are documented
-separately in [wholesale-api.md](./wholesale-api.md).
+suppliers, payments, and the edit/delete operations on all of them — are
+documented separately in [wholesale-api.md](./wholesale-api.md).
+
+Staff and company expenses are in
+[staff-expenses-api.md](./staff-expenses-api.md).
 
 ---
 
@@ -324,6 +328,68 @@ would be enough to skip the check.
 | 400 | Missing/incorrect `current_password`, or new password under 12 chars |
 | 403 | Non-admin changing someone else's password |
 | 404 | No such user |
+
+---
+
+## Settings
+
+Business-wide settings — policy choices, not records of anything that happened.
+One row, always present, so neither endpoint has a "not configured yet" case.
+
+| Operation | Who |
+| --- | --- |
+| `GET /api/settings` | Any signed-in user |
+| `PATCH /api/settings` | The **root permission** (`is_root`) |
+
+Reading is open because the settings shape what every screen draws — an
+accountant's clients list highlights the same people an administrator's does.
+Writing is gated because a setting changes what *everyone* sees, which is the
+same class of act as editing a posted record and gets the same gate.
+
+### `GET /api/settings` — session required
+
+```json
+{
+  "settings": {
+    "clientLoanCutline": 750000,
+    "updatedAt": "2026-08-10T09:14:22.104Z",
+    "updatedBy": "1"
+  }
+}
+```
+
+`updatedBy` is null until somebody changes a setting for the first time.
+`updatedAt` never is — it starts as the moment the settings row was created.
+
+**The same object rides along on `GET /api/wholesale`**, as `settings`. The
+counter reads it from there: the clients screen cannot draw a row without the
+cutline, and a second request for one number would give that screen a second
+loading state to get wrong. Both come from one service call, so they cannot
+disagree.
+
+### `PATCH /api/settings` — root permission
+
+At least one field. `200` → the full settings object.
+
+```json
+{ "clientLoanCutline": 750000 }
+```
+
+**`clientLoanCutline`** — the debt above which a client is highlighted and
+sorted to the top of the clients list, in сум. The comparison is strict, so the
+cutline is the largest debt still considered normal: at exactly this figure a
+client is not flagged.
+
+**Zero switches it off**, and is the only way to. It is a real value rather than
+a null, so there is one "off" state instead of two that look identical on screen.
+
+| Status | When |
+| --- | --- |
+| 400 | Empty body, a negative cutline, or one finer than four decimal places |
+| 403 | The user lacks the root permission |
+
+A misspelled field name is a `400`, not a silent success: unknown keys are
+stripped, leaving an empty patch, which is refused.
 
 ---
 

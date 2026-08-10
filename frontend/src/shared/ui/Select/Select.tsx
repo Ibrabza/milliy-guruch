@@ -5,6 +5,13 @@ import fieldStyles from '../Field/Field.module.css';
 export interface SelectOption {
   value: string;
   label: string;
+  /**
+   * Present but unpickable. Kept in the list rather than filtered out so the
+   * absence is visible — an item that is out of stock is a different thing from
+   * an item that does not exist, and dropping it silently just makes people
+   * hunt for it.
+   */
+  disabled?: boolean;
 }
 
 interface ISelect extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'children'> {
@@ -24,7 +31,7 @@ export default function Select({ options, placeholder, dense, className, ...rest
     <select {...rest} className={classes}>
       {placeholder !== undefined && <option value="">{placeholder}</option>}
       {options.map((option) => (
-        <option key={option.value} value={option.value}>
+        <option key={option.value} value={option.value} disabled={option.disabled}>
           {option.label}
         </option>
       ))}

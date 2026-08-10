@@ -24,8 +24,13 @@ import {
   type Payment,
   type Sale,
   type Snapshot,
+  type Supplier,
+  type SupplierBalance,
+  type SupplierPayment,
 } from '../domain/wholesale.ts';
+import { formatSaleMessage } from '../domain/saleNotification.ts';
 import { badRequest, conflict, notFound } from '../errors.ts';
+import { getSettings } from './settingsService.ts';
 import type {
   CreateClientInput,
   CreateIncomeInput,
@@ -33,14 +38,19 @@ import type {
   CreateItemTypeInput,
   CreatePaymentInput,
   CreateSaleInput,
+  CreateSupplierInput,
+  CreateSupplierPaymentInput,
   UpdateClientInput,
   UpdateIncomeInput,
   UpdateItemInput,
   UpdateItemTypeInput,
   UpdatePaymentInput,
   UpdateSaleInput,
+  UpdateSupplierInput,
+  UpdateSupplierPaymentInput,
 } from '../schemas/wholesale.ts';
 import { deleteOrSoftDelete, type DeleteOutcome } from './deletion.ts';
+import { sendMessage } from './telegram.ts';
 import { isPgError, translateDeleteRestriction, UNIQUE_VIOLATION } from './pgErrors.ts';
 import { InsufficientStockError, UnknownProductError } from './stockErrors.ts';
 import {
@@ -134,6 +144,37 @@ async function nextCustomerCode(tx: PoolClient): Promise<string> {
   return `CL-${first(rows, 'customer code').value}`;
 }
 
+async function nextSupplierCode(tx: PoolClient): Promise<string> {
+  const { rows } = await tx.query<{ value: string }>(
+    `SELECT to_char(nextval('wholesale_supplier_code_seq'), 'FM000000') AS value`,
+  );
+  return `SUP-${first(rows, 'supplier code').value}`;
+}
+
+/**
+ * Resolve the supplier a delivery names, or fall back to the default one.
+ *
+ * The fallback is what every delivery got before these screens captured a
+ * supplier, and it stays so that a caller which sends nothing keeps working.
+ * A supplier that was named and does not exist is a 400, not a silent fallback:
+ * quietly booking someone else's delivery against the default supplier is the
+ * kind of wrong answer nobody notices until the balances are reconciled.
+ */
+async function resolveIncomeSupplier(
+  tx: PoolClient,
+  supplierId: string | undefined,
+): Promise<string> {
+  if (supplierId === undefined) return resolveSupplierId(tx);
+
+  const { rowCount } = await tx.query(
+    `SELECT 1 FROM suppliers WHERE id = $1 AND deleted_at IS NULL`,
+    [supplierId],
+  );
+  if (rowCount === 0) throw badRequest('Поставщик не найден');
+
+  return supplierId;
+}
+
 /* ── reads ────────────────────────────────────────────────────────────── */
 
 const ITEM_SELECT = `
@@ -182,15 +223,30 @@ function toItem(row: ItemRow): Item {
  * fan-out would.
  */
 export async function snapshot(): Promise<Snapshot> {
-  const [types, items, incomes, clients, sales, payments] = await Promise.all([
-    listItemTypes(),
-    listItems(),
-    listIncomes(),
-    listClients(),
-    listSales(),
-    listPayments(),
-  ]);
-  return { itemTypes: types, items, incomes, clients, sales, payments };
+  const [types, items, incomes, clients, sales, payments, suppliers, supplierPayments, settings] =
+    await Promise.all([
+      listItemTypes(),
+      listItems(),
+      listIncomes(),
+      listClients(),
+      listSales(),
+      listPayments(),
+      listSuppliers(),
+      listSupplierPayments(),
+      // The same call `GET /api/settings` makes, so the two cannot disagree.
+      getSettings(),
+    ]);
+  return {
+    itemTypes: types,
+    items,
+    incomes,
+    clients,
+    sales,
+    payments,
+    suppliers,
+    supplierPayments,
+    settings,
+  };
 }
 
 export async function listItemTypes(): Promise<ItemType[]> {
@@ -214,16 +270,33 @@ export async function listIncomes(): Promise<Income[]> {
   const { rows } = await query<{
     id: string;
     product_id: string;
+    supplier_id: string;
     quantity: string;
     unit_cost: string;
+    paid_at_income: string;
     received_at: Date;
   }>(
     // voided_at IS NULL: a delivery a root user withdrew has had its stock
     // reversed by a compensating adjustment, so listing it would explain a
     // stock level that no longer exists. The row and its movements stay --
     // see migrations/0016_root_permission.sql.
-    `SELECT l.id, l.product_id, l.quantity, l.unit_cost,
-            COALESCE(r.received_at, r.posted_at, r.created_at) AS received_at
+    //
+    // paid_at_income attributes the receipt's payment to its *first surviving
+    // line*. The counter writes one line per receipt, so in practice that line
+    // is the delivery and the figure is simply what was paid for it. The
+    // attribution matters only for a multi-line receipt raised elsewhere, where
+    // repeating the receipt total on every line would make a client that sums
+    // this column overstate what has been paid. Nothing computes a balance from
+    // it either way -- supplierBalances sums supplier_payments directly.
+    `SELECT l.id, l.product_id, r.supplier_id, l.quantity, l.unit_cost,
+            COALESCE(r.received_at, r.posted_at, r.created_at) AS received_at,
+            CASE WHEN l.id = (SELECT MIN(l2.id)
+                                FROM goods_receipt_lines l2
+                               WHERE l2.goods_receipt_id = r.id AND l2.voided_at IS NULL)
+                 THEN COALESCE((SELECT SUM(p.amount) FROM supplier_payments p
+                                 WHERE p.goods_receipt_id = r.id), 0)
+                 ELSE 0
+            END AS paid_at_income
        FROM goods_receipt_lines l
        JOIN goods_receipts r ON r.id = l.goods_receipt_id
       WHERE r.status = 'posted' AND l.voided_at IS NULL
@@ -236,6 +309,47 @@ export async function listIncomes(): Promise<Income[]> {
     qty: toNumber(row.quantity),
     price: toNumber(row.unit_cost),
     date: toIsoDate(row.received_at),
+    supplierId: row.supplier_id,
+    paidAtIncome: toNumber(row.paid_at_income),
+  }));
+}
+
+export async function listSuppliers(): Promise<Supplier[]> {
+  const { rows } = await query<{ id: string; name: string; phone: string | null }>(
+    `SELECT id, name, phone
+       FROM suppliers
+      WHERE deleted_at IS NULL
+      ORDER BY lower(name)`,
+  );
+  return rows.map((row) => ({ id: row.id, name: row.name, phone: row.phone ?? '' }));
+}
+
+/**
+ * Standalone payments to suppliers only.
+ *
+ * A payment carrying a `goods_receipt_id` was handed over when the goods
+ * arrived and is already reported as that delivery's `paidAtIncome`; listing it
+ * here as well would double it in every total a client computes. Exactly the
+ * rule listPayments follows on the customer side.
+ */
+export async function listSupplierPayments(): Promise<SupplierPayment[]> {
+  const { rows } = await query<{
+    id: string;
+    supplier_id: string;
+    amount: string;
+    paid_on: Date;
+  }>(
+    `SELECT id, supplier_id, amount, paid_on
+       FROM supplier_payments
+      WHERE goods_receipt_id IS NULL
+      ORDER BY paid_on DESC, id DESC`,
+  );
+
+  return rows.map((row) => ({
+    id: row.id,
+    supplierId: row.supplier_id,
+    amount: toNumber(row.amount),
+    date: toIsoDate(row.paid_on),
   }));
 }
 
@@ -380,7 +494,7 @@ export async function createIncome(
     if (product.rowCount === 0) throw notFound('Товар не найден');
 
     const warehouseId = await resolveWarehouseId(tx);
-    const supplierId = await resolveSupplierId(tx);
+    const supplierId = await resolveIncomeSupplier(tx, input.supplierId);
 
     const receipt = await tx.query<{ id: string }>(
       `INSERT INTO goods_receipts (supplier_id, warehouse_id, status, received_at,
@@ -409,6 +523,19 @@ export async function createIncome(
       ref: { type: 'goods_receipt', id: receiptId },
     });
 
+    // Money handed over on arrival points at the receipt it settles, so it
+    // counts towards the supplier's balance and towards this delivery at once.
+    // The mirror of what createSale does with paidAtSale.
+    const paidAtIncome = input.paidAtIncome ?? 0;
+
+    if (paidAtIncome > 0) {
+      await tx.query(
+        `INSERT INTO supplier_payments (supplier_id, goods_receipt_id, amount, paid_on, created_by)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [supplierId, receiptId, paidAtIncome, input.date, userId],
+      );
+    }
+
     // The newest delivery sets what the item is now worth per unit, which is
     // also what the next sale will be pre-filled with.
     const updated = await tx.query<ItemRow>(
@@ -428,6 +555,8 @@ export async function createIncome(
         qty: input.qty,
         price: input.price,
         date: input.date,
+        supplierId,
+        paidAtIncome,
       },
       item: toItem(first(updated.rows, 'item')),
     };
@@ -459,9 +588,9 @@ export async function createSale(
   input: CreateSaleInput,
   userId: string,
 ): Promise<{ sale: Sale; items: Item[] }> {
-  return withTransaction(async (tx) => {
-    const customer = await tx.query(
-      `SELECT 1 FROM customers WHERE id = $1 AND deleted_at IS NULL`,
+  const result = await withTransaction(async (tx) => {
+    const customer = await tx.query<{ name: string }>(
+      `SELECT name FROM customers WHERE id = $1 AND deleted_at IS NULL`,
       [input.clientId],
     );
     if (customer.rowCount === 0) throw notFound('Клиент не найден');
@@ -557,8 +686,96 @@ export async function createSale(
         })),
       },
       items: touched.rows.map(toItem),
+      clientName: first(customer.rows, 'client').name,
     };
   });
+
+  /**
+   * Notify *after* the commit, and never before it.
+   *
+   * Inside the transaction this would announce sales that then rolled back --
+   * an oversell caught by the stock service is a failed request, and a group
+   * chat that had already been told about it would be reporting goods that
+   * never left the building. Out here the sale is a fact, so the message is
+   * true when it is sent.
+   *
+   * Awaited rather than left floating. A fire-and-forget promise would return
+   * the response a few milliseconds sooner and in exchange would lose every
+   * rejection to an unhandled-rejection warning, and -- under the test runner --
+   * would let the process exit mid-request. The cost is bounded: the transport
+   * cannot throw and cannot take longer than its own timeout.
+   */
+  await notifySaleCreated(result.sale, result.items, result.clientName);
+
+  return { sale: result.sale, items: result.items };
+}
+
+/**
+ * What the client still owes across every sale, after this one.
+ *
+ * Derived here rather than taken from the frontend's calc.ts, which computes
+ * the same figure for the screens. Two implementations is a real risk of
+ * disagreement, and the one that matters is this one -- a number in a group
+ * chat is read by people who are not looking at the app and cannot check it.
+ *
+ * Returns null rather than 0 on failure. The message omits the line entirely in
+ * that case: "owes nothing" is a claim somebody might act on, and it must never
+ * be something the notifier says because a query failed.
+ */
+async function clientOutstanding(clientId: string): Promise<number | null> {
+  try {
+    const { rows } = await query<{ balance: string }>(
+      `SELECT COALESCE((SELECT SUM(l.line_total)
+                          FROM sales_orders o
+                          JOIN sales_order_lines l ON l.sales_order_id = o.id
+                         WHERE o.customer_id = $1 AND o.status <> 'cancelled'), 0)
+            - COALESCE((SELECT SUM(p.amount)
+                          FROM customer_payments p
+                         WHERE p.customer_id = $1), 0) AS balance`,
+      [clientId],
+    );
+    return toNumber(rows[0]?.balance);
+  } catch (err) {
+    console.error('[telegram] could not compute client balance:', err);
+    return null;
+  }
+}
+
+/**
+ * Announce a completed sale to the Telegram group.
+ *
+ * Wrapped in its own try/catch on top of the transport's. The transport
+ * promises not to throw on a network failure; this guards the rest -- a lookup
+ * that fails, an item id that resolves to nothing. The sale is committed and
+ * the caller is owed their response either way.
+ */
+async function notifySaleCreated(sale: Sale, items: Item[], clientName: string): Promise<void> {
+  try {
+    const byId = new Map(items.map((item) => [item.id, item]));
+
+    await sendMessage(
+      formatSaleMessage({
+        clientName,
+        date: sale.date,
+        lines: sale.items.map((line) => {
+          const item = byId.get(line.itemId);
+          return {
+            // The item is always in `items` -- it was just read back in the
+            // same transaction -- but a message naming "товар #7" is a better
+            // outcome than a crash if that ever stops being true.
+            name: item?.name ?? `товар #${line.itemId}`,
+            unit: item?.unit ?? '',
+            qty: line.qty,
+            price: line.price,
+          };
+        }),
+        paidAtSale: sale.paidAtSale,
+        clientBalance: await clientOutstanding(sale.clientId),
+      }),
+    );
+  } catch (err) {
+    console.error('[telegram] sale notification failed:', err);
+  }
 }
 
 export async function createPayment(
@@ -919,8 +1136,10 @@ interface IncomeRow {
   receipt_id: string;
   product_id: string;
   warehouse_id: string;
+  supplier_id: string;
   quantity: string;
   unit_cost: string;
+  paid_at_income: string;
   received_at: Date;
 }
 
@@ -931,7 +1150,9 @@ interface IncomeRow {
 async function loadIncome(tx: PoolClient, id: string): Promise<IncomeRow> {
   const { rows } = await tx.query<IncomeRow>(
     `SELECT l.id AS line_id, r.id AS receipt_id, l.product_id, r.warehouse_id,
-            l.quantity, l.unit_cost,
+            r.supplier_id, l.quantity, l.unit_cost,
+            COALESCE((SELECT SUM(p.amount) FROM supplier_payments p
+                       WHERE p.goods_receipt_id = r.id), 0) AS paid_at_income,
             COALESCE(r.received_at, r.posted_at, r.created_at) AS received_at
        FROM goods_receipt_lines l
        JOIN goods_receipts r ON r.id = l.goods_receipt_id
@@ -978,11 +1199,35 @@ export async function updateIncome(
       [existing.line_id, newQty.toString(), newPrice.toString()],
     );
 
-    if (input.date !== undefined) {
-      await tx.query(`UPDATE goods_receipts SET received_at = $2 WHERE id = $1`, [
-        existing.receipt_id,
-        newDate,
-      ]);
+    // The supplier may be corrected: a delivery booked against the wrong one
+    // overstates their balance and understates somebody else's. `supplier_id`
+    // is not among the columns 0011 freezes on a posted receipt -- only the
+    // warehouse and the status are -- so this is a plain update.
+    const supplierId = await resolveIncomeSupplier(tx, input.supplierId ?? existing.supplier_id);
+
+    if (input.date !== undefined || input.supplierId !== undefined) {
+      await tx.query(
+        `UPDATE goods_receipts SET received_at = $2, supplier_id = $3 WHERE id = $1`,
+        [existing.receipt_id, newDate, supplierId],
+      );
+    }
+
+    // Money paid on arrival belongs to the delivery, so it moves with it -- a
+    // re-pointed supplier or a corrected date that left the payment behind
+    // would put the cash on the wrong balance. Same treatment updateSale gives
+    // the till payment.
+    const paidAtIncome = input.paidAtIncome ?? toNumber(existing.paid_at_income);
+
+    await tx.query(`DELETE FROM supplier_payments WHERE goods_receipt_id = $1`, [
+      existing.receipt_id,
+    ]);
+
+    if (paidAtIncome > 0) {
+      await tx.query(
+        `INSERT INTO supplier_payments (supplier_id, goods_receipt_id, amount, paid_on, created_by)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [supplierId, existing.receipt_id, paidAtIncome, newDate, userId],
+      );
     }
 
     await repriceFromLatestIncome(tx, existing.product_id);
@@ -994,6 +1239,8 @@ export async function updateIncome(
         qty: newQty.toNumber(),
         price: newPrice.toNumber(),
         date: newDate,
+        supplierId,
+        paidAtIncome,
       },
       item: await readItem(tx, existing.product_id),
     };
@@ -1022,6 +1269,23 @@ export async function deleteIncome(id: string, userId: string): Promise<{ item: 
       `UPDATE goods_receipt_lines SET voided_at = now(), voided_by = $2 WHERE id = $1`,
       [existing.line_id, userId],
     );
+
+    // Money paid on arrival goes with the delivery it paid for -- but only once
+    // the whole receipt is gone. A receipt raised outside these screens can
+    // carry several lines, and withdrawing one of them does not un-pay the
+    // others. The counter writes one line per receipt, so in practice this
+    // condition is always met on the first void.
+    const remaining = await tx.query(
+      `SELECT 1 FROM goods_receipt_lines
+        WHERE goods_receipt_id = $1 AND voided_at IS NULL LIMIT 1`,
+      [existing.receipt_id],
+    );
+
+    if (remaining.rowCount === 0) {
+      await tx.query(`DELETE FROM supplier_payments WHERE goods_receipt_id = $1`, [
+        existing.receipt_id,
+      ]);
+    }
 
     await repriceFromLatestIncome(tx, existing.product_id);
 
@@ -1369,4 +1633,306 @@ export async function deletePayment(id: string): Promise<void> {
   }
 
   await query(`DELETE FROM customer_payments WHERE id = $1`, [id]);
+}
+
+/* ── suppliers ────────────────────────────────────────────────────────────
+   The supplier side of the counter, and the mirror of the client side above.
+   A delivery creates debt the way a sale creates it in the other direction;
+   a supplier payment settles it the way a customer payment does.
+
+   The one asymmetry worth knowing about is where the arithmetic lives. A
+   client's balance is computed in the frontend, because those screens hold the
+   whole sales history in memory to render anything at all. A supplier's is
+   computed here, in SQL, because the supplier page asks for exactly two numbers
+   per supplier and shipping the entire receipt history to derive them would be
+   the wrong trade -- and because two implementations of the same arithmetic is
+   one too many.
+   ───────────────────────────────────────────────────────────────────────── */
+
+export async function createSupplier(input: CreateSupplierInput): Promise<Supplier> {
+  return withTransaction(async (tx) => {
+    const code = await nextSupplierCode(tx);
+    const { rows } = await tx.query<{ id: string; name: string; phone: string | null }>(
+      `INSERT INTO suppliers (code, name, phone) VALUES ($1, $2, $3)
+       RETURNING id, name, phone`,
+      [code, input.name, input.phone],
+    );
+    const created = first(rows, 'supplier');
+    return { id: created.id, name: created.name, phone: created.phone ?? '' };
+  });
+}
+
+export async function updateSupplier(id: string, input: UpdateSupplierInput): Promise<Supplier> {
+  const sets: string[] = [];
+  const values: unknown[] = [id];
+
+  if (input.name !== undefined) {
+    values.push(input.name);
+    sets.push(`name = $${values.length}`);
+  }
+  if (input.phone !== undefined) {
+    values.push(input.phone);
+    sets.push(`phone = $${values.length}`);
+  }
+
+  if (sets.length === 0) throw badRequest('Нечего обновлять');
+
+  const { rows } = await query<{ id: string; name: string; phone: string | null }>(
+    `UPDATE suppliers SET ${sets.join(', ')}
+      WHERE id = $1 AND deleted_at IS NULL
+      RETURNING id, name, phone`,
+    values,
+  );
+
+  if (rows.length === 0) throw notFound('Поставщик не найден');
+  const updated = first(rows, 'supplier');
+  return { id: updated.id, name: updated.name, phone: updated.phone ?? '' };
+}
+
+/**
+ * Delete a supplier, or retire one that has history.
+ *
+ * Same rule as clients and the rest of the reference data: a supplier nobody
+ * has ever received goods from is removed outright, one that appears on a
+ * receipt keeps existing so the receipt stays readable. Their deliveries and
+ * payments remain, which is what "retired, not erased" has to mean for anything
+ * carrying money.
+ */
+export async function deleteSupplier(id: string): Promise<DeleteOutcome> {
+  return deleteOrSoftDelete('suppliers', id);
+}
+
+/**
+ * What every supplier is owed and what they have been paid.
+ *
+ * Both figures come from one query rather than two round trips per supplier,
+ * and both are derived rather than stored -- see 0017 for why a running balance
+ * on the supplier row would be the wrong shape.
+ *
+ * `total_to_pay` counts posted, *unvoided* lines. A delivery a root user
+ * withdrew has had its stock reversed and stopped being listed, so continuing
+ * to charge for it would leave a debt against goods the system says never
+ * arrived.
+ */
+export async function supplierBalances(): Promise<{
+  suppliers: SupplierBalance[];
+  totals: { totalToPay: number; totalPaid: number; balance: number };
+}> {
+  const { rows } = await query<{
+    id: string;
+    name: string;
+    phone: string | null;
+    total_to_pay: string;
+    total_paid: string;
+  }>(
+    `SELECT s.id, s.name, s.phone,
+            COALESCE(due.total, 0)  AS total_to_pay,
+            COALESCE(paid.total, 0) AS total_paid
+       FROM suppliers s
+       LEFT JOIN LATERAL (
+            SELECT SUM(l.line_total) AS total
+              FROM goods_receipts r
+              JOIN goods_receipt_lines l ON l.goods_receipt_id = r.id
+             WHERE r.supplier_id = s.id
+               AND r.status = 'posted'
+               AND l.voided_at IS NULL
+       ) due ON true
+       LEFT JOIN LATERAL (
+            SELECT SUM(p.amount) AS total
+              FROM supplier_payments p
+             WHERE p.supplier_id = s.id
+       ) paid ON true
+      WHERE s.deleted_at IS NULL
+      ORDER BY lower(s.name)`,
+  );
+
+  const suppliers = rows.map((row) => {
+    const totalToPay = toNumber(row.total_to_pay);
+    const totalPaid = toNumber(row.total_paid);
+    return {
+      id: row.id,
+      name: row.name,
+      phone: row.phone ?? '',
+      totalToPay,
+      totalPaid,
+      balance: totalToPay - totalPaid,
+    };
+  });
+
+  const totals = suppliers.reduce(
+    (sum, s) => ({
+      totalToPay: sum.totalToPay + s.totalToPay,
+      totalPaid: sum.totalPaid + s.totalPaid,
+      balance: sum.balance + s.balance,
+    }),
+    { totalToPay: 0, totalPaid: 0, balance: 0 },
+  );
+
+  return { suppliers, totals };
+}
+
+/**
+ * One supplier, with the two lists their page is built from: what we took from
+ * them, and what we have paid them.
+ *
+ * `payments` here includes the ones attached to a delivery, unlike
+ * listSupplierPayments -- on this page they are not double counted against
+ * anything, and hiding the money that was handed over on arrival would make the
+ * paid total look unexplained.
+ */
+export async function supplierDetail(id: string): Promise<{
+  supplier: SupplierBalance;
+  incomes: Income[];
+  payments: (SupplierPayment & { incomeId: string | null })[];
+}> {
+  const { suppliers } = await supplierBalances();
+  const supplier = suppliers.find((row) => row.id === id);
+
+  if (supplier === undefined) throw notFound('Поставщик не найден');
+
+  const [incomes, payments] = await Promise.all([
+    listIncomes(),
+    query<{
+      id: string;
+      supplier_id: string;
+      goods_receipt_id: string | null;
+      amount: string;
+      paid_on: Date;
+    }>(
+      `SELECT p.id, p.supplier_id, p.goods_receipt_id, p.amount, p.paid_on
+         FROM supplier_payments p
+        WHERE p.supplier_id = $1
+        ORDER BY p.paid_on DESC, p.id DESC`,
+      [id],
+    ),
+  ]);
+
+  return {
+    supplier,
+    incomes: incomes.filter((income) => income.supplierId === id),
+    payments: payments.rows.map((row) => ({
+      id: row.id,
+      supplierId: row.supplier_id,
+      amount: toNumber(row.amount),
+      date: toIsoDate(row.paid_on),
+      // Which delivery this settled, or null for a payment against the balance.
+      // The client renders the two differently and would otherwise have to
+      // guess from whether the amount matches some delivery.
+      incomeId: row.goods_receipt_id,
+    })),
+  };
+}
+
+export async function createSupplierPayment(
+  input: CreateSupplierPaymentInput,
+  userId: string,
+): Promise<SupplierPayment> {
+  const supplier = await query(`SELECT 1 FROM suppliers WHERE id = $1 AND deleted_at IS NULL`, [
+    input.supplierId,
+  ]);
+  if (supplier.rowCount === 0) throw notFound('Поставщик не найден');
+
+  const { rows } = await query<{ id: string; amount: string; paid_on: Date }>(
+    `INSERT INTO supplier_payments (supplier_id, amount, paid_on, created_by)
+     VALUES ($1, $2, $3, $4)
+     RETURNING id, amount, paid_on`,
+    [input.supplierId, input.amount, input.date, userId],
+  );
+
+  const created = first(rows, 'supplier payment');
+  return {
+    id: created.id,
+    supplierId: input.supplierId,
+    amount: toNumber(created.amount),
+    date: toIsoDate(created.paid_on),
+  };
+}
+
+/**
+ * Edit a payment made against a supplier's balance.
+ *
+ * Only standalone ones. Money handed over on arrival carries a
+ * goods_receipt_id and is reported as that delivery's `paidAtIncome`; editing
+ * it here would change a delivery from the wrong end. Same rule, same 409, as
+ * updatePayment on the customer side.
+ */
+export async function updateSupplierPayment(
+  id: string,
+  input: UpdateSupplierPaymentInput,
+): Promise<SupplierPayment> {
+  return withTransaction(async (tx) => {
+    const existing = await tx.query<{ goods_receipt_id: string | null }>(
+      `SELECT goods_receipt_id FROM supplier_payments WHERE id = $1 FOR UPDATE`,
+      [id],
+    );
+
+    const row = existing.rows[0];
+    if (row === undefined) throw notFound('Платёж не найден');
+    if (row.goods_receipt_id !== null) {
+      throw conflict(
+        'Это оплата при поступлении. Измените её через само поступление',
+        'paidAtIncome',
+      );
+    }
+
+    if (input.supplierId !== undefined) {
+      const supplier = await tx.query(
+        `SELECT 1 FROM suppliers WHERE id = $1 AND deleted_at IS NULL`,
+        [input.supplierId],
+      );
+      if (supplier.rowCount === 0) throw notFound('Поставщик не найден');
+    }
+
+    const sets: string[] = [];
+    const values: unknown[] = [id];
+
+    const push = (column: string, value: unknown): void => {
+      values.push(value);
+      sets.push(`${column} = $${values.length}`);
+    };
+
+    if (input.supplierId !== undefined) push('supplier_id', input.supplierId);
+    if (input.amount !== undefined) push('amount', input.amount);
+    if (input.date !== undefined) push('paid_on', input.date);
+
+    if (sets.length === 0) throw badRequest('Нечего обновлять');
+
+    const { rows } = await tx.query<{
+      id: string;
+      supplier_id: string;
+      amount: string;
+      paid_on: Date;
+    }>(
+      `UPDATE supplier_payments SET ${sets.join(', ')}
+        WHERE id = $1
+        RETURNING id, supplier_id, amount, paid_on`,
+      values,
+    );
+
+    const updated = first(rows, 'supplier payment');
+    return {
+      id: updated.id,
+      supplierId: updated.supplier_id,
+      amount: toNumber(updated.amount),
+      date: toIsoDate(updated.paid_on),
+    };
+  });
+}
+
+export async function deleteSupplierPayment(id: string): Promise<void> {
+  const { rows } = await query<{ goods_receipt_id: string | null }>(
+    `SELECT goods_receipt_id FROM supplier_payments WHERE id = $1`,
+    [id],
+  );
+
+  const row = rows[0];
+  if (row === undefined) throw notFound('Платёж не найден');
+  if (row.goods_receipt_id !== null) {
+    throw conflict(
+      'Это оплата при поступлении. Измените её через само поступление',
+      'paidAtIncome',
+    );
+  }
+
+  await query(`DELETE FROM supplier_payments WHERE id = $1`, [id]);
 }

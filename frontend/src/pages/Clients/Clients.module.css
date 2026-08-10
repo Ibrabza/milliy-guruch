@@ -1,0 +1,77 @@
+/* The page's summary row. Capped rather than stretched, so the figures stay a
+   group the eye takes in at once. */
+.stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    max-width: 760px;
+    margin-bottom: 20px;
+}
+
+@media (max-width: 760px) {
+    .stats {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* The cutline sits between the totals and the list — it is a setting for the
+   list, and putting it up with the page actions would make it look like one
+   more thing to click on the way to adding a client. */
+.cutline {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+    padding: 14px 18px;
+    max-width: 760px;
+    margin-bottom: 28px;
+}
+
+.cutlineField {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: none;
+}
+
+.cutlineLabel {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--color-text-subtle);
+    white-space: nowrap;
+}
+
+.cutlineField input {
+    width: 160px;
+}
+
+.cutlineHint {
+    margin: 0;
+    flex: 1;
+    min-width: 220px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--color-text-muted);
+}
+
+/* A client past the cutline.
+
+   The tint goes on the cells rather than the row: the table's own hover rule
+   paints the <tr>, and a cell background sits on top of it, so the marking
+   survives the pointer passing over without either rule having to shout the
+   other down with !important. */
+.overCutline td {
+    background-color: var(--color-danger-bg);
+}
+
+.overCutline:hover td {
+    /* Still legibly hovered, still legibly flagged. */
+    background-color: #fbdde3;
+}
+
+.flaggedName {
+    color: var(--color-danger-text);
+    font-weight: 700;
+}

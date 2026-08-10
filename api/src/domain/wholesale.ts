@@ -18,6 +18,8 @@
  * stockService inside a transaction, as the ledger requires.
  */
 
+import type { AppSettings } from './settings.ts';
+
 /** The four units the counter actually uses, and their schema equivalents. */
 export const UNIT_TO_DB = {
   кг: 'kg',
@@ -70,12 +72,63 @@ export interface Income {
   price: number;
   /** ISO calendar date. */
   date: string;
+  /** Who the goods came from. */
+  supplierId: string;
+  /**
+   * Handed over when the delivery arrived, against this delivery specifically.
+   *
+   * The exact mirror of `Sale.paidAtSale`, and deliberately not "how much of
+   * this delivery is settled today" -- later payments to a supplier are not
+   * attached to any one delivery, so how they land across the history is a
+   * derived question. `GET /api/wholesale/suppliers` answers it.
+   */
+  paidAtIncome: number;
 }
 
 export interface Client {
   id: string;
   name: string;
   phone: string;
+}
+
+/**
+ * A supplier as the counter sees them: a name and a phone number.
+ *
+ * The same row that `/api/suppliers` serves in its full commercial shape (code,
+ * tax id, address). These screens want the two fields somebody at the counter
+ * actually knows, exactly as `Client` is the counter's view of a customer.
+ */
+export interface Supplier {
+  id: string;
+  name: string;
+  phone: string;
+}
+
+/** A payment made to a supplier against their running balance. */
+export interface SupplierPayment {
+  id: string;
+  supplierId: string;
+  amount: number;
+  date: string;
+}
+
+/**
+ * What one supplier is owed, and what they have been paid.
+ *
+ * Computed by the server rather than left to the client. The customer side of
+ * this is derived in the frontend's shared/lib/calc.ts because those screens
+ * hold the whole sales history in memory anyway; the supplier side is asked for
+ * on its own page, where shipping the entire receipt history to compute two
+ * numbers would be the wrong trade -- and where two implementations of the same
+ * arithmetic would be one too many.
+ */
+export interface SupplierBalance extends Supplier {
+  /** Total of every posted, unvoided delivery line from this supplier. */
+  totalToPay: number;
+  /** Total of every payment made to them, at delivery or since. */
+  totalPaid: number;
+  /** totalToPay - totalPaid. Negative means they have been overpaid. */
+  balance: number;
 }
 
 export interface SaleLine {
@@ -116,6 +169,25 @@ export interface Snapshot {
   clients: Client[];
   sales: Sale[];
   payments: Payment[];
+  /**
+   * The supplier side, carried in the same read as everything else so a screen
+   * showing deliveries can name who they came from without a second request.
+   *
+   * Raw rows only -- the arithmetic lives on `GET /api/wholesale/suppliers`.
+   */
+  suppliers: Supplier[];
+  supplierPayments: SupplierPayment[];
+  /**
+   * The business-wide settings, carried here for the same reason as everything
+   * else in this response: the clients screen cannot draw a row without them —
+   * the debt cutline decides which clients are highlighted and where they sort
+   * — and a second request for one number would give that screen a second
+   * loading state to get wrong.
+   *
+   * `GET /api/settings` returns the identical object from the identical service
+   * call, for callers that want it on its own.
+   */
+  settings: AppSettings;
 }
 
 /**

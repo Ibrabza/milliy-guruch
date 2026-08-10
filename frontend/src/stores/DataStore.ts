@@ -3,6 +3,7 @@ import { makeAutoObservable, runInAction } from 'mobx';
 import { ApiError } from '../shared/api/index.ts';
 import type { Repository } from '../shared/api/index.ts';
 import type {
+  AppSettings,
   Client,
   CreateClientInput,
   CreateIncomeInput,
@@ -16,11 +17,13 @@ import type {
   ItemType,
   Payment,
   Sale,
+  Supplier,
   UpdateClientInput,
   UpdateIncomeInput,
   UpdateItemInput,
   UpdatePaymentInput,
   UpdateSaleInput,
+  UpdateSettingsInput,
 } from '../shared/api/types.ts';
 
 /**
@@ -38,6 +41,21 @@ export class DataStore {
   clients: Client[] = [];
   sales: Sale[] = [];
   payments: Payment[] = [];
+  /**
+   * Raw supplier rows, for naming the supplier on a delivery and filling the
+   * pickers. Their *balances* are not here and are not derived here — that
+   * arithmetic is the server's, in `SuppliersStore`.
+   */
+  suppliers: Supplier[] = [];
+
+  /**
+   * Business-wide settings, which arrive with the records in one read.
+   *
+   * Seeded with the cutline switched off so the clients screen has something
+   * coherent to draw during the opening load — no highlighting until the server
+   * says otherwise, which is the right way round for a warning colour.
+   */
+  settings: AppSettings = { clientLoanCutline: 0, updatedAt: '', updatedBy: null };
 
   loading = true;
   error: string | null = null;
@@ -78,6 +96,8 @@ export class DataStore {
         this.clients = snapshot.clients;
         this.sales = snapshot.sales;
         this.payments = snapshot.payments;
+        this.suppliers = snapshot.suppliers;
+        this.settings = snapshot.settings;
         this.loading = false;
       });
     } catch (cause) {
@@ -301,6 +321,22 @@ export class DataStore {
     await this.repository.deletePayment(paymentId);
     runInAction(() => {
       this.payments = this.payments.filter((payment) => payment.id !== paymentId);
+    });
+  }
+
+  /**
+   * Changes a business-wide setting.
+   *
+   * Grouped with the corrections because it shares their gate and their shape —
+   * root permission, nothing applied until the server has agreed. What it
+   * changes is a policy rather than a record, which is why it is the one thing
+   * here that alters what other people's screens draw without touching a single
+   * row of their data.
+   */
+  async updateSettings(input: UpdateSettingsInput): Promise<void> {
+    const settings = await this.repository.updateSettings(input);
+    runInAction(() => {
+      this.settings = settings;
     });
   }
 

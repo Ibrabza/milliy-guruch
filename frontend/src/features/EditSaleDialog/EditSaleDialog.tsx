@@ -203,7 +203,9 @@ function EditSaleDialog({ sale, onClose }: { sale: Sale; onClose: () => void }) 
                   dense
                   placeholder="Выберите товар…"
                   aria-label="Товар"
-                  options={warehouse.itemOptions}
+                  // Out of stock is unpickable — except for what this sale
+                  // already holds, which is off the shelf because of it.
+                  options={warehouse.sellableItemOptions(held)}
                   value={row.itemId}
                   onChange={(event) => selectItem(row.key, event.target.value)}
                 />

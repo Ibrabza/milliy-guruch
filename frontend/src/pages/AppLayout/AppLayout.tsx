@@ -2,7 +2,7 @@ import { observer } from 'mobx-react-lite';
 import type { CSSProperties } from 'react';
 import { useEffect } from 'react';
 import type { IconType } from 'react-icons';
-import { LuPackage, LuReceipt, LuUsers } from 'react-icons/lu';
+import { LuBanknote, LuHardHat, LuPackage, LuReceipt, LuTruck, LuUsers } from 'react-icons/lu';
 import { NavLink, Outlet } from 'react-router';
 
 import { routes } from '../../shared/lib/routes.ts';
@@ -17,10 +17,19 @@ interface NavEntry {
   glyph: IconType;
 }
 
+/**
+ * Flat rather than grouped: six is still a glance, and every section is one
+ * click from every other. The order runs goods in, goods out, then the money
+ * either side of them — Поставщики sits beside Клиенты because they are the
+ * same screen with the debt pointing the other way.
+ */
 const NAV: NavEntry[] = [
   { to: routes.warehouse, label: 'Склад', glyph: LuPackage },
   { to: routes.sales, label: 'Продажи', glyph: LuReceipt },
   { to: routes.clients, label: 'Клиенты', glyph: LuUsers },
+  { to: routes.suppliers, label: 'Поставщики', glyph: LuTruck },
+  { to: routes.staff, label: 'Сотрудники', glyph: LuHardHat },
+  { to: routes.expenses, label: 'Расходы', glyph: LuBanknote },
 ];
 
 /**

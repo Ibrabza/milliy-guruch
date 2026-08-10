@@ -9,6 +9,7 @@ import {
   createTestUser,
   loginAs,
   resetDatabase,
+  sharedServer,
 } from './helpers.ts';
 import request from 'supertest';
 
@@ -20,7 +21,7 @@ describe('POST /api/auth/login', () => {
   it('returns the user and sets a session cookie on success', async () => {
     const user = await createTestUser({ email: 'ali@example.com', role: 'accountant' });
 
-    const response = await request(app)
+    const response = await request(sharedServer())
       .post('/api/auth/login')
       .send({ email: user.email, password: user.password });
 
@@ -44,7 +45,7 @@ describe('POST /api/auth/login', () => {
   it('never returns the password hash', async () => {
     const user = await createTestUser({ email: 'ali@example.com', role: 'root_admin' });
 
-    const response = await request(app)
+    const response = await request(sharedServer())
       .post('/api/auth/login')
       .send({ email: user.email, password: user.password });
 
@@ -58,7 +59,7 @@ describe('POST /api/auth/login', () => {
   it('normalises the email, so case and whitespace do not matter', async () => {
     const user = await createTestUser({ email: 'ali@example.com', role: 'accountant' });
 
-    const response = await request(app)
+    const response = await request(sharedServer())
       .post('/api/auth/login')
       .send({ email: '  ALI@Example.COM  ', password: user.password });
 
@@ -69,7 +70,7 @@ describe('POST /api/auth/login', () => {
   it('records last_login_at', async () => {
     const user = await createTestUser({ email: 'ali@example.com', role: 'accountant' });
 
-    const before = await request(app).post('/api/auth/login').send({
+    const before = await request(sharedServer()).post('/api/auth/login').send({
       email: user.email,
       password: user.password,
     });
@@ -94,7 +95,7 @@ describe('POST /api/auth/login', () => {
     };
 
     it('rejects an unknown email', async () => {
-      const response = await request(app)
+      const response = await request(sharedServer())
         .post('/api/auth/login')
         .send({ email: 'nobody@example.com', password: 'some-password-123' });
 
@@ -105,7 +106,7 @@ describe('POST /api/auth/login', () => {
     it('rejects a wrong password', async () => {
       const user = await createTestUser({ email: 'ali@example.com', role: 'accountant' });
 
-      const response = await request(app)
+      const response = await request(sharedServer())
         .post('/api/auth/login')
         .send({ email: user.email, password: 'definitely-not-the-password' });
 
@@ -120,7 +121,7 @@ describe('POST /api/auth/login', () => {
         isActive: false,
       });
 
-      const response = await request(app)
+      const response = await request(sharedServer())
         .post('/api/auth/login')
         .send({ email: user.email, password: user.password });
 
@@ -133,7 +134,7 @@ describe('POST /api/auth/login', () => {
     it('sets no session cookie on failure', async () => {
       await createTestUser({ email: 'ali@example.com', role: 'accountant' });
 
-      const response = await request(app)
+      const response = await request(sharedServer())
         .post('/api/auth/login')
         .send({ email: 'ali@example.com', password: 'wrong-password-here' });
 
@@ -143,7 +144,7 @@ describe('POST /api/auth/login', () => {
   });
 
   it('rejects a malformed body with 400 before touching credentials', async () => {
-    const response = await request(app)
+    const response = await request(sharedServer())
       .post('/api/auth/login')
       .send({ email: 'not-an-email', password: 'x' });
 
@@ -195,7 +196,7 @@ describe('session persistence', () => {
   });
 
   it('rejects an unauthenticated request to /api/auth/me', async () => {
-    const response = await request(app).get('/api/auth/me');
+    const response = await request(sharedServer()).get('/api/auth/me');
 
     assert.equal(response.status, 401);
     assert.equal(response.body.error.code, 'unauthorized');

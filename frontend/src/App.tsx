@@ -6,13 +6,18 @@ import AddIncome from './pages/AddIncome/AddIncome.tsx';
 import AppLayout from './pages/AppLayout/AppLayout.tsx';
 import ClientDetail from './pages/ClientDetail/ClientDetail.tsx';
 import Clients from './pages/Clients/Clients.tsx';
+import Expenses from './pages/Expenses/Expenses.tsx';
 import ItemDetail from './pages/ItemDetail/ItemDetail.tsx';
 import AuthLoading from './pages/Login/AuthLoading.tsx';
 import Login from './pages/Login/Login.tsx';
 import NewSale from './pages/NewSale/NewSale.tsx';
+import PaySupplier from './pages/PaySupplier/PaySupplier.tsx';
 import RecordPayment from './pages/RecordPayment/RecordPayment.tsx';
 import SaleDetail from './pages/SaleDetail/SaleDetail.tsx';
 import Sales from './pages/Sales/Sales.tsx';
+import Staff from './pages/Staff/Staff.tsx';
+import SupplierDetail from './pages/SupplierDetail/SupplierDetail.tsx';
+import Suppliers from './pages/Suppliers/Suppliers.tsx';
 import Warehouse from './pages/Warehouse/Warehouse.tsx';
 import StoreProvider from './stores/StoreProvider.tsx';
 import { useStore } from './stores/useStore.ts';
@@ -57,6 +62,13 @@ const Routing = observer(function Routing() {
         <Route path="clients" element={<Clients />} />
         <Route path="clients/:clientId" element={<ClientDetail />} />
         <Route path="clients/:clientId/payment" element={<RecordPayment />} />
+
+        <Route path="suppliers" element={<Suppliers />} />
+        <Route path="suppliers/:supplierId" element={<SupplierDetail />} />
+        <Route path="suppliers/:supplierId/payment" element={<PaySupplier />} />
+
+        <Route path="staff" element={<Staff />} />
+        <Route path="expenses" element={<Expenses />} />
 
         <Route path="*" element={<Navigate to="/warehouse" replace />} />
       </Route>

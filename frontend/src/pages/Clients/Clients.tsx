@@ -7,14 +7,20 @@ import AddClientDialog from '../../features/AddClientDialog/AddClientDialog.tsx'
 import ConfirmDeleteDialog from '../../features/ConfirmDeleteDialog/ConfirmDeleteDialog.tsx';
 import EditClientDialog from '../../features/EditClientDialog/EditClientDialog.tsx';
 import type { Client } from '../../shared/api/types.ts';
-import { formatMoney } from '../../shared/lib/format.ts';
+import { describeError } from '../../shared/lib/errors.ts';
+import { formatMoney, parseNumber } from '../../shared/lib/format.ts';
 import { routes } from '../../shared/lib/routes.ts';
 import Button from '../../shared/ui/Button/Button.tsx';
+import Card from '../../shared/ui/Card/Card.tsx';
+import FormError from '../../shared/ui/FormError/FormError.tsx';
 import Icon from '../../shared/ui/Icon/Icon.tsx';
+import MoneyInput from '../../shared/ui/MoneyInput/MoneyInput.tsx';
 import PageHeader from '../../shared/ui/PageHeader/PageHeader.tsx';
 import RowActions, { ActionsCell, ActionsHeader } from '../../shared/ui/RowActions/RowActions.tsx';
+import StatCard from '../../shared/ui/StatCard/StatCard.tsx';
 import Table, { EmptyRow, Row, Td, Th } from '../../shared/ui/Table/Table.tsx';
 import { useStore } from '../../stores/useStore.ts';
+import styles from './Clients.module.css';
 
 function Clients() {
   const { auth, clients } = useStore();
@@ -22,8 +28,35 @@ function Clients() {
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState<Client | null>(null);
   const [deleting, setDeleting] = useState<Client | null>(null);
+  // The typed cutline, kept as a string so a half-entered figure does not
+  // reformat under the cursor. The store holds the number it means.
+  const [cutline, setCutline] = useState(() =>
+    clients.loanCutline > 0 ? String(clients.loanCutline) : '',
+  );
+  const [savingCutline, setSavingCutline] = useState(false);
+  const [cutlineError, setCutlineError] = useState<string | null>(null);
 
   const canManage = auth.isRoot;
+  const totals = clients.totals;
+
+  // Saved on demand rather than as it is typed: the cutline is a request now,
+  // and one per keystroke would be four requests on the way to «5000» — each
+  // briefly repainting the list for everyone who reloads.
+  const typedCutline = parseNumber(cutline);
+  const cutlineChanged = typedCutline !== clients.loanCutline;
+
+  const saveCutline = async () => {
+    if (!cutlineChanged || savingCutline) return;
+    setSavingCutline(true);
+    setCutlineError(null);
+    try {
+      await clients.setLoanCutline(typedCutline);
+    } catch (cause) {
+      setCutlineError(describeError(cause, 'Не удалось сохранить порог'));
+    } finally {
+      setSavingCutline(false);
+    }
+  };
 
   return (
     <>
@@ -36,6 +69,63 @@ function Clients() {
           </Button>
         }
       />
+
+      {/* Debt first: it is the figure this page exists to watch. «Оплачено» is
+          the lifetime total beside it, for the same reason the columns below
+          carry both — one without the other invites reading a large debt as a
+          bad client rather than a busy one. */}
+      <div className={styles.stats}>
+        <StatCard kicker="Общий долг" tone="loan" value={formatMoney(totals.loan)} />
+        <StatCard kicker="Всего оплачено" tone="paid" value={formatMoney(totals.paid)} />
+        {clients.loanCutline > 0 && (
+          <StatCard kicker="Превышают порог" value={String(clients.overCutlineCount)} />
+        )}
+      </div>
+
+      {/* The cutline is a business-wide setting, so only a root user gets the
+          field. Everyone else sees the figure that is in force when there is
+          one — the red rows below need an explanation, and «почему Азиз
+          красный» is not a question the list answers on its own. */}
+      {canManage ? (
+        <Card className={styles.cutline}>
+          <div className={styles.cutlineField}>
+            <label className={styles.cutlineLabel} htmlFor="loan-cutline">
+              Порог долга
+            </label>
+            <MoneyInput
+              id="loan-cutline"
+              dense
+              placeholder="не задан"
+              value={cutline}
+              onValueChange={setCutline}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') void saveCutline();
+              }}
+            />
+            <Button
+              type="secondary"
+              text={savingCutline ? 'Сохранение…' : 'Сохранить'}
+              disabled={!cutlineChanged || savingCutline}
+              onClick={() => void saveCutline()}
+            />
+          </div>
+          <p className={styles.cutlineHint}>
+            {clients.loanCutline > 0
+              ? 'Клиенты с долгом выше порога выделены и подняты в начало списка. Порог общий для всех сотрудников.'
+              : 'Укажите сумму, выше которой долг считается критическим. Такие клиенты будут выделены и подняты в начало списка.'}
+          </p>
+          {cutlineError && <FormError>{cutlineError}</FormError>}
+        </Card>
+      ) : (
+        clients.loanCutline > 0 && (
+          <Card className={styles.cutline}>
+            <p className={styles.cutlineHint}>
+              Клиенты с долгом выше {formatMoney(clients.loanCutline)} выделены и подняты в начало
+              списка.
+            </p>
+          </Card>
+        )
+      )}
 
       <Table>
         <thead>
@@ -56,9 +146,15 @@ function Clients() {
           {clients.rows.length === 0 ? (
             <EmptyRow colSpan={canManage ? 6 : 5}>Клиентов пока нет.</EmptyRow>
           ) : (
-            clients.rows.map(({ client, balance }) => (
-              <Row key={client.id} onClick={() => void navigate(routes.client(client.id))}>
-                <Td name>{client.name}</Td>
+            clients.rows.map(({ client, balance, overCutline }) => (
+              <Row
+                key={client.id}
+                className={overCutline ? styles.overCutline : undefined}
+                onClick={() => void navigate(routes.client(client.id))}
+              >
+                <Td name className={overCutline ? styles.flaggedName : undefined}>
+                  {client.name}
+                </Td>
                 <Td>{client.phone}</Td>
                 <Td numeric>{formatMoney(balance.totalSold)}</Td>
                 <Td numeric tone="paid">

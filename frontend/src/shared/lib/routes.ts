@@ -18,4 +18,14 @@ export const routes = {
   clients: '/clients',
   client: (clientId: Id) => `/clients/${clientId}`,
   recordPayment: (clientId: Id) => `/clients/${clientId}/payment`,
+
+  suppliers: '/suppliers',
+  supplier: (supplierId: Id) => `/suppliers/${supplierId}`,
+  paySupplier: (supplierId: Id) => `/suppliers/${supplierId}/payment`,
+
+  staff: '/staff',
+
+  expenses: '/expenses',
+  /** Pre-filters to one person, from their row on the staff page. */
+  staffExpenses: (staffId: Id) => `/expenses?staffId=${encodeURIComponent(staffId)}`,
 } as const;

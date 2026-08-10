@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import request from 'supertest';
 
-import { app, closeDatabase, resetDatabase } from './helpers.ts';
+import { app, closeDatabase, resetDatabase, sharedServer } from './helpers.ts';
 import { PUBLIC_ROUTES } from '../src/middleware/auth.ts';
 
 after(closeDatabase);
@@ -124,7 +124,7 @@ describe('authentication by default', () => {
 
       const path = concrete(route.path);
       const method = route.method.toLowerCase() as 'get' | 'post' | 'patch' | 'delete' | 'put';
-      const response = await request(app)[method](path).send({});
+      const response = await request(sharedServer())[method](path).send({});
 
       if (response.status !== 401) {
         unprotected.push(`${key} -> ${response.status}`);
@@ -154,12 +154,12 @@ describe('authentication by default', () => {
   });
 
   it('actually serves the public routes without a session', async () => {
-    const health = await request(app).get('/api/health');
+    const health = await request(sharedServer()).get('/api/health');
     assert.equal(health.status, 200);
 
     // Reached the handler and failed validation on an empty body. Any 401 here
     // would mean login itself had become gated.
-    const login = await request(app).post('/api/auth/login').send({});
+    const login = await request(sharedServer()).post('/api/auth/login').send({});
     assert.notEqual(login.status, 401);
     assert.equal(login.status, 400);
   });
@@ -167,7 +167,7 @@ describe('authentication by default', () => {
   it('gates unmatched paths under /api too', async () => {
     // 401 rather than 404: probing for endpoints without a session should not
     // reveal which ones exist.
-    const response = await request(app).get('/api/reports/secret');
+    const response = await request(sharedServer()).get('/api/reports/secret');
     assert.equal(response.status, 401);
   });
 });

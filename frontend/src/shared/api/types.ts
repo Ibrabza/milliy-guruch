@@ -44,6 +44,10 @@ export interface Income {
   /** Price per unit paid for this particular delivery. */
   price: number;
   date: IsoDate;
+  /** Who it came from. What makes the delivery count towards their balance. */
+  supplierId: Id;
+  /** Handed over on arrival. The rest of the delivery becomes debt to them. */
+  paidAtIncome: number;
 }
 
 export interface Client {
@@ -76,6 +80,94 @@ export interface Payment {
   date: IsoDate;
 }
 
+/* ── suppliers ────────────────────────────────────────────────────────────
+   The mirror of clients, with the money flowing the other way: a delivery
+   creates debt to a supplier the way a sale creates debt to us, and a supplier
+   payment settles it.
+
+   One difference matters and it is not cosmetic. Client balances are computed
+   in the browser (shared/lib/calc.ts) because those screens hold the whole
+   sales history anyway. Supplier balances are computed by the server and must
+   not be reimplemented here — deriving them client-side would mean holding the
+   entire receipt history and maintaining a second copy of arithmetic that has
+   to agree with the first.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+export interface Supplier {
+  id: Id;
+  name: string;
+  phone: string;
+}
+
+/** A supplier with their money, as the supplier page lists them. */
+export interface SupplierBalance extends Supplier {
+  /** Every posted delivery from them, at what it cost. */
+  totalToPay: number;
+  /** Everything paid to them — on arrival and since. */
+  totalPaid: number;
+  /**
+   * `totalToPay − totalPaid`. **Negative means we have overpaid them**, and it
+   * is deliberately not floored at zero: clamping would hide a real
+   * overpayment. Render the sign.
+   */
+  balance: number;
+}
+
+/** A payment sent to a supplier against their running balance. */
+export interface SupplierPayment {
+  id: Id;
+  supplierId: Id;
+  amount: number;
+  date: IsoDate;
+}
+
+/**
+ * A supplier payment as the detail endpoint returns it, which also lists the
+ * money handed over on arrival.
+ *
+ * `incomeId` tells the two apart: a payment against a delivery cannot be edited
+ * from the payment endpoints (`409`, `field: "paidAtIncome"`) — it is changed
+ * through the delivery. A standalone payment has `null` and is freely editable.
+ */
+export interface SupplierPaymentDetail extends SupplierPayment {
+  incomeId: Id | null;
+}
+
+/** The supplier page in one request: every supplier, plus the same sums. */
+export interface SupplierSummary {
+  suppliers: SupplierBalance[];
+  totals: { totalToPay: number; totalPaid: number; balance: number };
+}
+
+/** One supplier and the two lists their page is built from. */
+export interface SupplierDetail {
+  supplier: SupplierBalance;
+  incomes: Income[];
+  payments: SupplierPaymentDetail[];
+}
+
+/**
+ * Business-wide settings — policy choices rather than records of anything that
+ * happened, which is why changing one needs the root permission.
+ */
+export interface AppSettings {
+  /**
+   * Debt above which a client is highlighted and sorted to the top of the
+   * clients list. `0` means the feature is off.
+   *
+   * Compared strictly: the cutline is the largest debt still considered normal,
+   * so a client is flagged once they are past it.
+   */
+  clientLoanCutline: number;
+  updatedAt: string;
+  updatedBy: string | null;
+}
+
+/** A PATCH: the API takes any subset, and at least one field. */
+export interface UpdateSettingsInput {
+  clientLoanCutline?: number;
+}
+
 /** The whole dataset, as handed to the UI in one read. */
 export interface Snapshot {
   itemTypes: ItemType[];
@@ -84,6 +176,22 @@ export interface Snapshot {
   clients: Client[];
   sales: Sale[];
   payments: Payment[];
+  /** Raw rows, for naming a delivery's supplier without a second request. */
+  suppliers: Supplier[];
+  /**
+   * Standalone payments only. Money handed over on arrival lives on the
+   * delivery as `paidAtIncome` and is deliberately absent here, so the two can
+   * be summed separately without double counting — but neither sum is the one
+   * to show: `totalPaid` from `GET /wholesale/suppliers` already covers both.
+   */
+  supplierPayments: SupplierPayment[];
+  /**
+   * Carried in the same read as the records, because the clients screen cannot
+   * draw a row without it — the cutline decides which clients are highlighted
+   * and where they sort. `GET /api/settings` returns the identical object for
+   * anyone who wants it alone.
+   */
+  settings: AppSettings;
 }
 
 /* ── write payloads ───────────────────────────────────────────────────── */
@@ -102,6 +210,37 @@ export interface CreateIncomeInput {
   itemId: Id;
   qty: number;
   price: number;
+  date: IsoDate;
+  /**
+   * Optional on the wire, required by the form. A delivery with no supplier
+   * counts towards nobody's balance, so the debt it created would never be
+   * chased — the field is only optional here because deliveries recorded
+   * before suppliers existed have none.
+   */
+  supplierId?: Id;
+  /** Handed over on arrival. Defaults to nothing paid. */
+  paidAtIncome?: number;
+}
+
+export interface CreateSupplierInput {
+  name: string;
+  phone: string;
+}
+
+export interface UpdateSupplierInput {
+  name: string;
+  phone: string;
+}
+
+export interface CreateSupplierPaymentInput {
+  supplierId: Id;
+  amount: number;
+  date: IsoDate;
+}
+
+export interface UpdateSupplierPaymentInput {
+  supplierId: Id;
+  amount: number;
   date: IsoDate;
 }
 
@@ -181,6 +320,13 @@ export interface UpdateIncomeInput {
   qty: number;
   price: number;
   date: IsoDate;
+  /**
+   * Moves the delivery **and the money paid on arrival** to another supplier.
+   * Booking a delivery against the wrong one overstates their debt and
+   * understates somebody else's, so correcting it has to move both.
+   */
+  supplierId: Id;
+  paidAtIncome: number;
 }
 
 export interface UpdatePaymentInput {

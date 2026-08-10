@@ -3,7 +3,10 @@ import { Router } from 'express';
 import { pool } from '../db/pool.ts';
 import authRoutes from './authRoutes.ts';
 import customerRoutes from './customerRoutes.ts';
+import expenseRoutes from './expenseRoutes.ts';
 import productRoutes from './productRoutes.ts';
+import settingsRoutes from './settingsRoutes.ts';
+import staffRoutes from './staffRoutes.ts';
 import supplierRoutes from './supplierRoutes.ts';
 import userRoutes from './userRoutes.ts';
 import warehouseRoutes from './warehouseRoutes.ts';
@@ -33,6 +36,10 @@ router.get('/health', async (_req, res) => {
 router.use('/auth', authRoutes);
 router.use('/users', userRoutes);
 
+// Business-wide settings. Read by anyone signed in, written with the root
+// permission -- one row, and it changes what every screen draws.
+router.use('/settings', settingsRoutes);
+
 // Reference data. Same shape across all four: paginated `{ data, meta }` lists,
 // zod at every boundary, no SQL above the service layer.
 router.use('/warehouses', warehouseRoutes);
@@ -40,5 +47,11 @@ router.use('/wholesale', wholesaleRoutes);
 router.use('/products', productRoutes);
 router.use('/suppliers', supplierRoutes);
 router.use('/customers', customerRoutes);
+
+// Staff and what they spend. Same list envelope as the reference data above;
+// expenses add a `summary` key describing the whole filtered set, because a
+// client holding one page cannot work out what the filter totals.
+router.use('/staff', staffRoutes);
+router.use('/expenses', expenseRoutes);
 
 export default router;

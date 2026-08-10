@@ -150,7 +150,10 @@ function NewSale() {
                   dense
                   placeholder="Выберите товар…"
                   aria-label="Товар"
-                  options={warehouse.itemOptions}
+                  // Out of stock is unpickable: there is nothing to hand over,
+                  // and a sale of goods that are not there is a stock figure
+                  // nobody can reconcile later.
+                  options={warehouse.sellableItemOptions()}
                   value={row.itemId}
                   onChange={(event) => selectItem(row.key, event.target.value)}
                 />

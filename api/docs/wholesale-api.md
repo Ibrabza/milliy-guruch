@@ -1,5 +1,9 @@
 # Wholesale counter API
 
+> New here? Start with **[README.md](./README.md)** — the conventions on that
+> page (ids as strings, the cookie session, `is_root` gating, the error
+> envelope) apply to every endpoint below.
+
 Everything under `/api/wholesale` — the endpoints the counter screens are built
 on. Session rules, the error envelope and the id/date conventions are in
 [api.md](./api.md); only what is specific to these routes is repeated here.
@@ -12,6 +16,7 @@ on. Session rules, the error envelope and the id/date conventions are in
 - [Incomes (deliveries)](#incomes-deliveries)
 - [Clients](#clients)
 - [Sales](#sales)
+- [Suppliers](#suppliers)
 - [Payments](#payments)
 - [Errors worth handling by name](#errors-worth-handling-by-name)
 - [Notes for the client](#notes-for-the-client)
@@ -26,6 +31,7 @@ on. Session rules, the error envelope and the id/date conventions are in
 | Every `POST` below | Any signed-in user |
 | Every `PATCH` and `DELETE` below | The **root permission** (`is_root`) |
 | `PATCH /wholesale/items/:id/min-qty` | Any signed-in user — the one exception |
+| `GET /wholesale/suppliers`, `GET /wholesale/suppliers/:id` | Any signed-in user |
 
 Adding to the ledger is the day job; changing or removing something already
 recorded is not. Read `is_root` off `GET /api/auth/me` and hide the edit and
@@ -83,15 +89,33 @@ The entire dataset in one response. Unchanged by this work.
   "items":     [ { "id": "1", "name": "Яблоки", "typeId": "1", "unit": "кг",
                    "quantity": 100, "minQty": 0, "price": 8000 } ],
   "incomes":   [ { "id": "1", "itemId": "1", "qty": 100, "price": 8000,
-                   "date": "2026-08-04" } ],
+                   "date": "2026-08-04",
+                   "supplierId": "1", "paidAtIncome": 300000 } ],
   "clients":   [ { "id": "1", "name": "Джавлон", "phone": "+998901234567" } ],
   "sales":     [ { "id": "1", "clientId": "1", "date": "2026-08-05",
                    "paidAtSale": 50000,
                    "items": [ { "itemId": "1", "qty": 10, "price": 9000 } ] } ],
   "payments":  [ { "id": "1", "clientId": "1", "amount": 4000,
-                   "date": "2026-08-06" } ]
+                   "date": "2026-08-06" } ],
+  "suppliers": [ { "id": "1", "name": "Агро Импорт", "phone": "+998901112233" } ],
+  "supplierPayments": [ { "id": "1", "supplierId": "1", "amount": 500000,
+                          "date": "2026-08-07" } ],
+  "settings":  { "clientLoanCutline": 750000,
+                 "updatedAt": "2026-08-10T09:14:22.104Z", "updatedBy": "1" }
 }
 ```
+
+`suppliers` and `supplierPayments` are **new**. They carry raw rows only — the
+arithmetic for the supplier page lives on `GET /api/wholesale/suppliers`, which
+is documented below. `incomes` gained `supplierId` and `paidAtIncome`.
+
+`settings` is **new** as well: the business-wide configuration, identical to
+what `GET /api/settings` returns and produced by the same service call. It is
+carried here because the clients screen cannot draw a row without it —
+`clientLoanCutline` decides which clients are highlighted and where they sort —
+and one number is not worth a second request with a second loading state.
+Change it through `PATCH /api/settings`, which needs the root permission; see
+[api.md](./api.md#settings).
 
 Deleted records simply stop appearing: a cancelled sale is absent from `sales`,
 a withdrawn delivery from `incomes`, a retired client from `clients`. There is no
@@ -209,28 +233,44 @@ what the snapshot returns.
 ### `POST /api/wholesale/incomes` — session required
 
 ```json
-{ "itemId": "1", "qty": 100, "price": 8000, "date": "2026-08-04" }
+{ "itemId": "1", "qty": 100, "price": 8000, "date": "2026-08-04",
+  "supplierId": "1", "paidAtIncome": 300000 }
 ```
 
 `201` → `{ "income": { … }, "item": { … } }` — the item comes back because the
 delivery moved its stock and repointed its price.
 
+**`supplierId` and `paidAtIncome` are new and both optional.**
+
+- `supplierId` — who the goods came from. Omitting it keeps the old behaviour: a
+  default supplier is resolved silently, so existing calls do not break. Naming
+  a supplier that does not exist is a `400` rather than a silent fallback.
+- `paidAtIncome` — what was handed over on arrival, defaulting to `0`. This is
+  the exact mirror of a sale's `paidAtSale`: it settles *this delivery*, it
+  counts towards the supplier's paid total, and it is **not** repeated in
+  `supplierPayments` — so never add the two together.
+
 ### `PATCH /api/wholesale/incomes/:id` — root permission
 
-At least one of `qty`, `price`, `date`:
+At least one of `qty`, `price`, `date`, `supplierId`, `paidAtIncome`:
 
 ```json
-{ "qty": 60, "price": 8500, "date": "2026-08-06" }
+{ "qty": 60, "price": 8500, "date": "2026-08-06",
+  "supplierId": "2", "paidAtIncome": 100000 }
 ```
 
 `200` → `{ "income": { … }, "item": { … } }`
 
 A changed `qty` posts a stock correction in whichever direction the change goes.
 A changed `price` re-prices the item if this is its most recent delivery.
+A changed `supplierId` moves the delivery **and the money paid on arrival** to
+the other supplier's balance — booking a delivery against the wrong supplier
+overstates their debt and understates somebody else's, so correcting it has to
+move both.
 
 | Status | When |
 | --- | --- |
-| 400 | Empty body, non-positive `qty`, bad date |
+| 400 | Empty body, non-positive `qty`, bad date, or `supplierId` naming nobody |
 | 404 | No such delivery, or it has already been withdrawn |
 | 409 | Reducing the quantity would need stock that is no longer there |
 
@@ -239,6 +279,11 @@ A changed `price` re-prices the item if this is its most recent delivery.
 `200` → `{ "item": { … } }` — **not `204`**. The goods come off the shelf and the
 item is re-priced from whatever delivery is now the most recent (or to `0` if
 none is left), and the client needs both.
+
+The supplier's balance drops by the delivery's total, and any money paid on
+arrival is removed with it — the system now says the goods never arrived, so it
+would be wrong to keep either the debt or the payment. Refresh the supplier page
+after this.
 
 | Status | When |
 | --- | --- |
@@ -323,6 +368,331 @@ separate record and is left alone.
 | --- | --- |
 | 404 | No such sale, or it was already deleted |
 | 409 | Can only happen if the reversal would collide with the ledger; rare |
+
+---
+
+## Suppliers
+
+The mirror of clients, with the money flowing the other way. A **delivery**
+creates debt to a supplier the way a sale creates debt to us; a **supplier
+payment** settles it the way a customer payment does.
+
+```
+what we owe a supplier  =  their deliveries  −  what we have paid them
+      (balance)              (totalToPay)          (totalPaid)
+```
+
+`totalPaid` includes both kinds of payment — money handed over on arrival
+(`paidAtIncome` on the delivery) and money sent later against the balance.
+
+### Where the arithmetic lives — read this first
+
+Client balances are computed **in the browser**, in `shared/lib/calc.ts`,
+because those screens hold the whole sales history in memory anyway.
+
+**Supplier balances are computed on the server.** Do not reimplement them. The
+supplier page asks for two numbers per supplier, and deriving them client-side
+would mean shipping the entire receipt history and maintaining a second copy of
+arithmetic that must agree with the first. `GET /api/wholesale/suppliers` is the
+single source of truth, and it is cheap.
+
+### `GET /api/wholesale/suppliers` — session required
+
+**The supplier page in one request.** Every supplier with their balance, plus
+the same three figures summed across all of them.
+
+```json
+{
+  "suppliers": [
+    { "id": "1", "name": "Агро Импорт", "phone": "+998901112233",
+      "totalToPay": 800000, "totalPaid": 300000, "balance": 500000 },
+    { "id": "2", "name": "Бета Трейд", "phone": "+998907778899",
+      "totalToPay": 300000, "totalPaid": 100000, "balance": 200000 }
+  ],
+  "totals": { "totalToPay": 1100000, "totalPaid": 400000, "balance": 700000 }
+}
+```
+
+Ordered by name. Suppliers with no history appear with three zeros rather than
+being omitted — a supplier you just created should show up immediately.
+
+`totals` is guaranteed to equal the sum of the rows; there is a test asserting
+it, because a summary that disagrees with the list it summarises is worse than
+no summary at all.
+
+**`balance` can be negative**, meaning the supplier has been overpaid and owes
+*us*. It is not clamped to zero — clamping would hide a real overpayment. Render
+the sign.
+
+### `GET /api/wholesale/suppliers/:id` — session required
+
+One supplier and the two lists their detail page is built from.
+
+```json
+{
+  "supplier": { "id": "1", "name": "Агро Импорт", "phone": "+998901112233",
+                "totalToPay": 10000, "totalPaid": 6000, "balance": 4000 },
+  "incomes":  [ { "id": "1", "itemId": "1", "qty": 10, "price": 1000,
+                  "date": "2026-08-04", "supplierId": "1", "paidAtIncome": 4000 } ],
+  "payments": [ { "id": "1", "supplierId": "1", "amount": 4000,
+                  "date": "2026-08-04", "incomeId": "7" },
+                { "id": "2", "supplierId": "1", "amount": 2000,
+                  "date": "2026-08-06", "incomeId": null } ]
+}
+```
+
+`payments` here includes **both** kinds, unlike the snapshot's
+`supplierPayments`. `incomeId` tells them apart:
+
+- `incomeId: "7"` — paid on arrival, against that delivery. Not editable from
+  the payments endpoints; change it through the delivery.
+- `incomeId: null` — a standalone payment against the balance. Freely editable.
+
+Showing only standalone payments here would leave the `totalPaid` looking
+unexplained, which is why this endpoint is the exception.
+
+`404` if the supplier does not exist or has been retired.
+
+### `POST /api/wholesale/suppliers` — session required
+
+```json
+{ "name": "Агро Импорт", "phone": "+998901112233" }
+```
+
+`201` → `{ "supplier": { "id": "3", "name": "…", "phone": "…" } }`
+
+Two fields, exactly like a client. The `code` every document prints is generated
+server-side (`SUP-000001`) — the counter has no article number in mind and
+asking for one would produce collisions and typos.
+
+| Status | When |
+| --- | --- |
+| 400 | Empty `name` or `phone` |
+
+### `PATCH /api/wholesale/suppliers/:id` — root permission
+
+At least one of `name`, `phone` → `200` `{ "supplier": { … } }`.
+
+### `DELETE /api/wholesale/suppliers/:id` — root permission
+
+`204`. A supplier with no deliveries is removed outright; one that appears on a
+receipt is retired so the receipt stays readable. Either way they leave the list.
+Their past deliveries and payments remain.
+
+| Status | When |
+| --- | --- |
+| 404 | No such supplier |
+
+### `POST /api/wholesale/supplier-payments` — session required
+
+Money sent to a supplier against their running balance.
+
+```json
+{ "supplierId": "1", "amount": 500000, "date": "2026-08-07" }
+```
+
+`201` → `{ "payment": { "id": "4", "supplierId": "1", "amount": 500000,
+"date": "2026-08-07" } }`
+
+| Status | When |
+| --- | --- |
+| 400 | `amount` zero or negative, bad date |
+| 404 | No such supplier |
+
+### `PATCH /api/wholesale/supplier-payments/:id` — root permission
+
+At least one of `supplierId`, `amount`, `date` → `200` `{ "payment": { … } }`.
+
+### `DELETE /api/wholesale/supplier-payments/:id` — root permission
+
+`204`. A real delete — nothing references a payment row, and the balance is a
+sum over them, so removing one is exactly "this payment never happened".
+
+For both:
+
+| Status | When |
+| --- | --- |
+| 400 | Empty body, non-positive `amount` |
+| 404 | No such payment, or `supplierId` names nobody |
+| 409 | It was paid on arrival — `field: "paidAtIncome"`. Edit the delivery instead |
+
+---
+
+## Wiring the supplier page
+
+### Types to paste into `shared/api/types.ts`
+
+```ts
+export interface Supplier {
+  id: Id;
+  name: string;
+  phone: string;
+}
+
+/** A supplier row on the supplier page: the entity plus its two totals. */
+export interface SupplierBalance extends Supplier {
+  /** Total of every posted, unvoided delivery from them. */
+  totalToPay: number;
+  /** Everything paid to them, on arrival or since. */
+  totalPaid: number;
+  /** totalToPay − totalPaid. Negative means they have been overpaid. */
+  balance: number;
+}
+
+export interface SupplierPayment {
+  id: Id;
+  supplierId: Id;
+  amount: number;
+  date: IsoDate;
+}
+
+/** On the detail endpoint only: which delivery this settled, if any. */
+export interface SupplierPaymentDetail extends SupplierPayment {
+  incomeId: Id | null;
+}
+
+export interface SupplierSummary {
+  suppliers: SupplierBalance[];
+  totals: { totalToPay: number; totalPaid: number; balance: number };
+}
+
+export interface SupplierDetail {
+  supplier: SupplierBalance;
+  incomes: Income[];
+  payments: SupplierPaymentDetail[];
+}
+
+export interface CreateSupplierInput { name: string; phone: string }
+export interface UpdateSupplierInput { name?: string; phone?: string }
+export interface CreateSupplierPaymentInput {
+  supplierId: Id;
+  amount: number;
+  date: IsoDate;
+}
+export interface UpdateSupplierPaymentInput {
+  supplierId?: Id;
+  amount?: number;
+  date?: IsoDate;
+}
+```
+
+`Income` gains two fields:
+
+```ts
+export interface Income {
+  id: Id;
+  itemId: Id;
+  qty: number;
+  price: number;
+  date: IsoDate;
+  supplierId: Id;      // new
+  paidAtIncome: number; // new
+}
+
+export interface CreateIncomeInput {
+  itemId: Id;
+  qty: number;
+  price: number;
+  date: IsoDate;
+  supplierId?: Id;       // new, optional
+  paidAtIncome?: number; // new, optional
+}
+```
+
+And `Snapshot` gains `suppliers: Supplier[]` and
+`supplierPayments: SupplierPayment[]`.
+
+### Repository methods
+
+```ts
+async loadSuppliers(): Promise<SupplierSummary> {
+  const response = await http.get<SupplierSummary>('/wholesale/suppliers');
+  return response.data;
+}
+
+async loadSupplier(supplierId: Id): Promise<SupplierDetail> {
+  const response = await http.get<SupplierDetail>(`/wholesale/suppliers/${supplierId}`);
+  return response.data;
+}
+
+async createSupplier(input: CreateSupplierInput): Promise<Supplier> {
+  const response = await http.post<{ supplier: Supplier }>('/wholesale/suppliers', input);
+  return response.data.supplier;
+}
+
+async updateSupplier(supplierId: Id, input: UpdateSupplierInput): Promise<Supplier> {
+  const response = await http.patch<{ supplier: Supplier }>(
+    `/wholesale/suppliers/${supplierId}`, input);
+  return response.data.supplier;
+}
+
+async deleteSupplier(supplierId: Id): Promise<void> {
+  await http.delete(`/wholesale/suppliers/${supplierId}`);
+}
+
+async createSupplierPayment(input: CreateSupplierPaymentInput): Promise<SupplierPayment> {
+  const response = await http.post<{ payment: SupplierPayment }>(
+    '/wholesale/supplier-payments', input);
+  return response.data.payment;
+}
+
+async updateSupplierPayment(
+  paymentId: Id, input: UpdateSupplierPaymentInput,
+): Promise<SupplierPayment> {
+  const response = await http.patch<{ payment: SupplierPayment }>(
+    `/wholesale/supplier-payments/${paymentId}`, input);
+  return response.data.payment;
+}
+
+async deleteSupplierPayment(paymentId: Id): Promise<void> {
+  await http.delete(`/wholesale/supplier-payments/${paymentId}`);
+}
+```
+
+### The delivery form
+
+The income form needs two new inputs:
+
+- **Поставщик** — a select over `snapshot.suppliers`. Send `supplierId`.
+- **Оплачено** — how much was handed over now. Send `paidAtIncome`, default `0`.
+
+Both are optional on the wire, so you can ship the select first and the payment
+field later without breaking anything.
+
+### When to refetch the supplier summary
+
+`GET /wholesale/suppliers` is derived, so it goes stale after any write that
+touches a delivery or a payment. Refetch after:
+
+| Action | Why |
+| --- | --- |
+| create / edit / delete an **income** | changes `totalToPay`, and `paidAtIncome` changes `totalPaid` |
+| create / edit / delete a **supplier payment** | changes `totalPaid` |
+| create / edit / delete a **supplier** | changes the list |
+
+It does **not** go stale on anything to do with sales, clients, items or stock.
+
+### Gating the controls
+
+Same rule as everywhere else — `auth.isRoot`:
+
+| Control | Needs `is_root` |
+| --- | --- |
+| Add supplier, record a payment, record a delivery | no |
+| Edit / delete a supplier | yes |
+| Edit / delete a supplier payment | yes |
+| Edit / delete a delivery | yes |
+
+### Three traps
+
+1. **Never add `paidAtIncome` to the `supplierPayments` total yourself.** The
+   server already counts it in `totalPaid`. The snapshot's `supplierPayments`
+   deliberately excludes paid-on-arrival money so the two can be summed
+   separately without overlap — but `totalPaid` covers both, so just use it.
+2. **A paid-on-arrival payment cannot be edited from the payment endpoints.**
+   `409` with `field: "paidAtIncome"`. Route the user to the delivery.
+3. **`balance` may be negative.** Overpaid suppliers are real; do not
+   `Math.max(0, …)` it.
 
 ---
 

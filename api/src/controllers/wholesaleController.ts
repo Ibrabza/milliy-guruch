@@ -14,6 +14,8 @@ import type {
   CreateItemTypeInput,
   CreatePaymentInput,
   CreateSaleInput,
+  CreateSupplierInput,
+  CreateSupplierPaymentInput,
   UpdateClientInput,
   UpdateIncomeInput,
   UpdateItemInput,
@@ -21,6 +23,8 @@ import type {
   UpdateItemTypeInput,
   UpdatePaymentInput,
   UpdateSaleInput,
+  UpdateSupplierInput,
+  UpdateSupplierPaymentInput,
 } from '../schemas/wholesale.ts';
 import * as wholesaleService from '../services/wholesaleService.ts';
 
@@ -222,5 +226,82 @@ export async function updatePayment(
 /** DELETE /api/wholesale/payments/:id */
 export async function deletePayment(req: Request<IdParams>, res: Response): Promise<void> {
   await wholesaleService.deletePayment(req.params.id);
+  res.status(204).end();
+}
+
+/* ── suppliers ────────────────────────────────────────────────────────────
+   The supplier page and the money behind it. Shapes mirror the client side
+   throughout, so a frontend that has wired one can wire the other by
+   substitution.
+   ───────────────────────────────────────────────────────────────────────── */
+
+/**
+ * GET /api/wholesale/suppliers
+ *
+ * The supplier page in one response: every supplier with what they are owed and
+ * what they have been paid, plus the same three figures summed across all of
+ * them.
+ *
+ * The totals are computed here rather than left to the client. Two
+ * implementations of the same arithmetic is one too many, and the alternative —
+ * shipping the whole receipt history so the browser can add it up — is a lot of
+ * payload for two numbers.
+ */
+export async function listSuppliers(_req: Request, res: Response): Promise<void> {
+  res.json(await wholesaleService.supplierBalances());
+}
+
+/**
+ * GET /api/wholesale/suppliers/:id
+ *
+ * One supplier with the two lists their page is built from: the deliveries that
+ * created the debt, and the payments that settled it.
+ */
+export async function getSupplier(req: Request<IdParams>, res: Response): Promise<void> {
+  res.json(await wholesaleService.supplierDetail(req.params.id));
+}
+
+/** POST /api/wholesale/suppliers */
+export async function createSupplier(
+  req: Request<ParamsDictionary, unknown, CreateSupplierInput>,
+  res: Response,
+): Promise<void> {
+  res.status(201).json({ supplier: await wholesaleService.createSupplier(req.body) });
+}
+
+/** PATCH /api/wholesale/suppliers/:id */
+export async function updateSupplier(
+  req: Request<IdParams, unknown, UpdateSupplierInput>,
+  res: Response,
+): Promise<void> {
+  res.json({ supplier: await wholesaleService.updateSupplier(req.params.id, req.body) });
+}
+
+/** DELETE /api/wholesale/suppliers/:id */
+export async function deleteSupplier(req: Request<IdParams>, res: Response): Promise<void> {
+  await wholesaleService.deleteSupplier(req.params.id);
+  res.status(204).end();
+}
+
+/** POST /api/wholesale/supplier-payments */
+export async function createSupplierPayment(
+  req: Request<ParamsDictionary, unknown, CreateSupplierPaymentInput>,
+  res: Response,
+): Promise<void> {
+  const payment = await wholesaleService.createSupplierPayment(req.body, actorId(req));
+  res.status(201).json({ payment });
+}
+
+/** PATCH /api/wholesale/supplier-payments/:id */
+export async function updateSupplierPayment(
+  req: Request<IdParams, unknown, UpdateSupplierPaymentInput>,
+  res: Response,
+): Promise<void> {
+  res.json({ payment: await wholesaleService.updateSupplierPayment(req.params.id, req.body) });
+}
+
+/** DELETE /api/wholesale/supplier-payments/:id */
+export async function deleteSupplierPayment(req: Request<IdParams>, res: Response): Promise<void> {
+  await wholesaleService.deleteSupplierPayment(req.params.id);
   res.status(204).end();
 }

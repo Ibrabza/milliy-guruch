@@ -27,6 +27,10 @@ services:
       # cookie at all. Login would 200 and nobody would stay logged in.
       TRUST_PROXY: 'true'
       CORS_ORIGINS: https://milliy-guruch.uz,https://www.milliy-guruch.uz
+      # Optional. Both blank (or absent from .env) turns sale notifications off
+      # rather than breaking anything -- see api/src/config/env.ts.
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
     command: sh -c "npm run db:migrate && npm start"
     depends_on:
       db:

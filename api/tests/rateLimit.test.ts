@@ -2,14 +2,16 @@ import assert from 'node:assert/strict';
 import { after, beforeEach, describe, it } from 'node:test';
 import request from 'supertest';
 
-import { app, closeDatabase, createTestUser, resetDatabase } from './helpers.ts';
+import { app, closeDatabase, createTestUser, resetDatabase,
+  sharedServer,
+} from './helpers.ts';
 
 after(closeDatabase);
 
 const LIMIT = 5;
 
 function attemptLogin(email: string, password: string) {
-  return request(app).post('/api/auth/login').send({ email, password });
+  return request(sharedServer()).post('/api/auth/login').send({ email, password });
 }
 
 describe('login rate limiting', () => {

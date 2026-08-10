@@ -1,6 +1,6 @@
 import { makeAutoObservable } from 'mobx';
 
-import { isLowStock } from '../shared/lib/calc.ts';
+import { isLowStock, itemTotalValue } from '../shared/lib/calc.ts';
 import type {
   CreateIncomeInput,
   CreateItemInput,
@@ -25,10 +25,11 @@ export class WarehouseStore {
       itemById: false,
       typeName: false,
       incomesForItem: false,
-      // Read during render, like the lookups above it, so it must not become an
-      // action: MobX runs actions untracked, and the edit-sale dialog would
-      // then never re-render when the stock it is checking against moved.
+      // Read during render, like the lookups above them, so they must not
+      // become actions: MobX runs actions untracked, and the edit-sale dialog
+      // would then never re-render when the stock it checks against moved.
       availableFor: false,
+      sellableItemOptions: false,
     });
   }
 
@@ -52,6 +53,21 @@ export class WarehouseStore {
     return this.lowStockItems.length > 0;
   }
 
+  /**
+   * What the shelves are worth, all together.
+   *
+   * Each item at its own price — which is what its most recent delivery cost —
+   * so this is the replacement value of the stock on hand, not what it will
+   * fetch when it sells.
+   */
+  get totalValue(): number {
+    return this.data.items.reduce((sum, item) => sum + itemTotalValue(item), 0);
+  }
+
+  get itemCount(): number {
+    return this.data.items.length;
+  }
+
   get itemTypes() {
     return this.data.itemTypes;
   }
@@ -59,6 +75,29 @@ export class WarehouseStore {
   /** Options for every item picker, in the same order as the warehouse table. */
   get itemOptions() {
     return this.sortedItems.map((item) => ({ value: item.id, label: item.name }));
+  }
+
+  /**
+   * The same list, with anything that cannot be sold greyed out.
+   *
+   * An empty shelf is shown rather than hidden: «Яблоки — нет в наличии» tells
+   * the seller the item exists and needs a delivery, where a list that quietly
+   * dropped it just sends them looking for a typo.
+   *
+   * `held` is what the sale being edited already takes of each item, which is
+   * off the shelf precisely because this sale took it — so those items stay
+   * pickable at up to that much. A new sale passes nothing and gets the plain
+   * "is there any left" test.
+   */
+  sellableItemOptions(held?: ReadonlyMap<Id, number>) {
+    return this.sortedItems.map((item) => {
+      const available = item.quantity + (held?.get(item.id) ?? 0);
+      return {
+        value: item.id,
+        label: available > 0 ? item.name : `${item.name} — нет в наличии`,
+        disabled: available <= 0,
+      };
+    });
   }
 
   get itemTypeOptions() {

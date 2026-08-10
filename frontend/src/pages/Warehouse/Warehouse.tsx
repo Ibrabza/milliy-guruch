@@ -15,6 +15,7 @@ import Button from '../../shared/ui/Button/Button.tsx';
 import Icon from '../../shared/ui/Icon/Icon.tsx';
 import PageHeader from '../../shared/ui/PageHeader/PageHeader.tsx';
 import RowActions, { ActionsCell, ActionsHeader } from '../../shared/ui/RowActions/RowActions.tsx';
+import StatCard from '../../shared/ui/StatCard/StatCard.tsx';
 import Table, { EmptyRow, Row, Td, Th } from '../../shared/ui/Table/Table.tsx';
 import Tag from '../../shared/ui/Tag/Tag.tsx';
 import { useStore } from '../../stores/useStore.ts';
@@ -49,6 +50,17 @@ function Warehouse() {
           </>
         }
       />
+
+      {/* The value of the stock, before the list of what makes it up. Each item
+          is counted at its own price — what the last delivery of it cost — so
+          this is what the shelves are worth, not what they will fetch. */}
+      <div className={styles.stats}>
+        <StatCard
+          kicker="Общая стоимость склада"
+          value={formatMoney(warehouse.totalValue)}
+        />
+        <StatCard kicker="Позиций" value={String(warehouse.itemCount)} />
+      </div>
 
       {warehouse.hasLowStock && (
         <>

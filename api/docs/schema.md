@@ -28,6 +28,7 @@ by `npm run db:migrate`.
 
 | Table | Purpose |
 | --- | --- |
+| `staff` | People whose spending is on the company books. Deliberately **not** `users` — that table answers "who may operate this system", and the two sets overlap without either containing the other. **Soft deleted**, because expenses reference staff `ON DELETE RESTRICT`. Added by `0018`. |
 | `users` | Operators. Exactly one of two roles, plus the `is_root` permission that gates editing and deleting posted records (see below). Never deleted — deactivated via `is_active`, because every document's `created_by` points here forever. Carries `password_hash` (argon2id) and `last_login_at`. |
 | `session` | Server-side login sessions (`express-session` / `connect-pg-simple`). Deleting a row revokes that login immediately — see §13. |
 | `warehouses` | Physical stock locations. |
@@ -71,6 +72,36 @@ Each has a header and lines, a unique human-readable `document_number`
 | `returns` | `customer_return` (+) or `supplier_return` (−) |
 | `write_offs` | `write_off` (−) |
 | `inventory_adjustments` | `adjustment` (+ or −) |
+
+### Money
+
+Stock has an append-only ledger and a rollup; money has the ledger half only,
+and deliberately so. Both balances below are **derived by summing rows**, never
+stored on the party — a stored balance drifts the moment anything writes to it
+outside the one path meant to, which is the exact failure the stock ledger is
+shaped to avoid.
+
+| Table | Purpose |
+| --- | --- |
+| `expenses` | Company expenses, each attributable to one member of `staff`. Added by `0018`. A staff member's total is derived by summing, never stored. |
+| `customer_payments` | Money received from customers. `sales_order_id` set = taken at the till against that sale; NULL = against the running balance. Added by `0014`. |
+| `supplier_payments` | Money paid to suppliers. `goods_receipt_id` set = paid when the goods arrived; NULL = against the running balance. Added by `0017`. The exact mirror of the row above. |
+
+```
+customer owes us  =  SUM(posted order totals)          - SUM(customer_payments.amount)
+we owe supplier   =  SUM(posted, unvoided receipt lines) - SUM(supplier_payments.amount)
+```
+
+The symmetry is worth preserving: a reader who has understood one of these two
+tables has understood the other, and the wholesale service computes both with
+the same shape of query. Note the asymmetry that is *not* in the schema — the
+customer balance is computed in the frontend, the supplier balance in SQL
+(`supplierBalances`). That is a question of which screen needs which data, not
+of how the two are modelled.
+
+Neither table is append-only at the database level, unlike `stock_movements`.
+A mis-keyed payment is corrected by editing or deleting the row, which the
+application allows only to a user holding the root permission (§11).
 
 ### Views
 

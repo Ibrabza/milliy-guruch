@@ -16,6 +16,8 @@ import type { DataStore } from './DataStore.ts';
 export interface ClientRow {
   client: Client;
   balance: ClientBalance;
+  /** Their debt has passed the cutline. Drawn in red, and sorted to the top. */
+  overCutline: boolean;
 }
 
 export class ClientsStore {
@@ -37,12 +39,80 @@ export class ClientsStore {
     return this.data.clients;
   }
 
-  /** The clients table: every client with their running loan and paid totals. */
+  /**
+   * Debt at which a client starts being shown in red, in сум. Zero is off.
+   *
+   * A business-wide setting rather than a per-browser one: the office and the
+   * counter chase the same people, so it arrives with the records and changes
+   * for everybody at once. The comparison is strict — the cutline is the
+   * largest debt still considered normal, so a client is flagged once they are
+   * *past* it.
+   */
+  get loanCutline(): number {
+    return this.data.settings.clientLoanCutline;
+  }
+
+  /**
+   * The clients table: every client with their running loan and paid totals,
+   * the ones over the cutline first.
+   *
+   * Sorting is what makes the cutline more than a colour — the people who owe
+   * most past the limit are the ones the day starts with, and they are at the
+   * top of the list rather than somewhere down it under D. Below them the order
+   * stays alphabetical, which is how you find someone you already have in mind.
+   */
   get rows(): ClientRow[] {
-    return this.data.clients.map((client) => ({
-      client,
-      balance: this.balanceFor(client.id),
-    }));
+    return this.data.clients
+      .map((client) => {
+        const balance = this.balanceFor(client.id);
+        return {
+          client,
+          balance,
+          overCutline: this.loanCutline > 0 && balance.loan > this.loanCutline,
+        };
+      })
+      .sort((a, b) => {
+        if (a.overCutline !== b.overCutline) return a.overCutline ? -1 : 1;
+        if (a.overCutline) return b.balance.loan - a.balance.loan;
+        return a.client.name.localeCompare(b.client.name, 'ru');
+      });
+  }
+
+  /**
+   * The totals across every client — the figures at the top of the page.
+   *
+   * Summed from each client's own balance rather than from the raw sales and
+   * payments, so the header and the column beneath it are the same arithmetic:
+   * a client who has overpaid has their loan floored at zero in both, and the
+   * total cannot come out lower than the rows that make it up.
+   */
+  get totals(): ClientBalance {
+    return this.rows.reduce(
+      (sum, row) => ({
+        totalSold: sum.totalSold + row.balance.totalSold,
+        paid: sum.paid + row.balance.paid,
+        loan: sum.loan + row.balance.loan,
+      }),
+      { totalSold: 0, paid: 0, loan: 0 },
+    );
+  }
+
+  /** How many clients are past the cutline. Zero when it is switched off. */
+  get overCutlineCount(): number {
+    return this.rows.filter((row) => row.overCutline).length;
+  }
+
+  /**
+   * Moves the cutline, for everyone. Root permission; rejects otherwise.
+   *
+   * Zero, or anything unusable, switches it off — the server takes zero as a
+   * real value for exactly that purpose, so there is one "off" state rather
+   * than two that look identical on screen.
+   */
+  setLoanCutline(value: number) {
+    return this.data.updateSettings({
+      clientLoanCutline: Number.isFinite(value) && value > 0 ? value : 0,
+    });
   }
 
   clientById(id: Id | undefined): Client | undefined {
