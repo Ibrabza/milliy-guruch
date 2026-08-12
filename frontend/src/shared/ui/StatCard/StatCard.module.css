@@ -30,3 +30,20 @@
 .paid {
     color: var(--color-success);
 }
+
+/* A sum in these cards runs to «14 400 000 сум», which at 23px needs more width
+   than half a phone. Two steps down keeps the common figures on one line and
+   the long ones to two. */
+@media (max-width: 900px) {
+    .card {
+        padding: 16px;
+    }
+
+    .value {
+        font-size: 20px;
+    }
+
+    .compact {
+        font-size: 18px;
+    }
+}

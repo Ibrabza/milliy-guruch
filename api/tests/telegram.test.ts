@@ -9,7 +9,7 @@ import {
   formatSaleMessage,
   saleTotal,
 } from '../src/domain/saleNotification.ts';
-import { setSender, type Sender } from '../src/services/telegram.ts';
+import { isConfigured, setSender, type Sender } from '../src/services/telegram.ts';
 import { closeDatabase, createTestUser, loginAs, resetDatabase } from './helpers.ts';
 
 after(closeDatabase);
@@ -148,7 +148,7 @@ describe('formatting a sale message', () => {
 
 describe('the notifier and the sale it reports on', () => {
   let client: TestAgent;
-  let restore: Sender;
+  let restore: Sender | undefined;
   let sent: string[];
 
   before(async () => {
@@ -177,9 +177,9 @@ describe('the notifier and the sale it reports on', () => {
     sent = [];
   });
 
-  after(() => {
-    if (restore !== undefined) setSender(restore);
-  });
+  // Always clear the stub, even if a test threw before restoring it: a leaked
+  // stub would silently apply to every later file in the process.
+  after(() => setSender(restore));
 
   async function seed(): Promise<{ itemId: string; clientId: string }> {
     const type = await client.post('/api/wholesale/item-types').send({ name: 'Фрукты' });
@@ -206,20 +206,24 @@ describe('the notifier and the sale it reports on', () => {
   }
 
   /**
-   * The suite runs with no TELEGRAM_* variables, so `sendMessage` short-circuits
-   * before it reaches the transport at all. That is the state a developer's
-   * machine and CI are in, and it has to be a working one.
+   * The suite must never reach the network, whatever is in api/.env.
+   *
+   * This is the guard that matters most in this file. `dotenv.config()` loads
+   * the same .env under NODE_ENV=test, so once real credentials were put there
+   * the suite began POSTing to Telegram on every sale it records -- and with a
+   * working chat id it would have posted dozens of fabricated sales into the
+   * company's group. `config.telegram.enabled` is forced false under test to
+   * make that impossible.
    */
-  it('does nothing, quietly, when Telegram is not configured', async () => {
-    restore = setSender(async (text) => {
-      sent.push(text);
-    });
+  it('is switched off under test, whatever the environment holds', async () => {
+    restore = setSender(undefined);
+
+    assert.equal(isConfigured(), false, 'a test run must never reach Telegram');
 
     const fixture = await seed();
     const sale = await sell(fixture);
 
     assert.equal(sale.status, 201, sale.text);
-    assert.equal(sent.length, 0, 'unconfigured means silent, not broken');
     assert.equal((await client.get('/api/wholesale')).body.sales.length, 1);
   });
 

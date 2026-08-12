@@ -129,7 +129,17 @@ export const config = {
     botToken: process.env.TELEGRAM_BOT_TOKEN ?? '',
     chatId: process.env.TELEGRAM_CHAT_ID ?? '',
     get enabled(): boolean {
-      return this.botToken.length > 0 && this.chatId.length > 0;
+      // Never under test, whatever the environment says.
+      //
+      // `dotenv.config()` loads api/.env in every environment including this
+      // one, so the moment real credentials were put there the suite started
+      // making live calls to Telegram on every sale it records -- slow,
+      // dependent on somebody else's uptime, and one correct chat id away from
+      // posting dozens of fabricated sales into the company's group chat.
+      //
+      // Tests that need the transport exercised install a stub with
+      // telegram.setSender(), which takes precedence over this flag.
+      return !isTest && this.botToken.length > 0 && this.chatId.length > 0;
     },
   },
 } as const;

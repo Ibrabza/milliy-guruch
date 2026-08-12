@@ -64,3 +64,10 @@
     width: 42px;
     padding: 0;
 }
+
+@media (max-width: 900px) {
+    .form {
+        max-width: none;
+        padding: 20px;
+    }
+}

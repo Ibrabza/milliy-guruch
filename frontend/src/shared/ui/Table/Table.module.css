@@ -29,8 +29,10 @@
     border-bottom: 1px solid var(--color-row-divider);
 }
 
+/* Read through a custom property so a page can recolour one row — the flagged
+   clients — without having to out-specify this rule. */
 .table tbody tr:hover {
-    background: var(--color-row-hover);
+    background: var(--row-hover-bg, var(--color-row-hover));
 }
 
 /* Rows holding inputs breathe less vertically — the controls supply the height. */
@@ -74,4 +76,136 @@
     padding: 28px 18px;
     color: var(--color-text-muted);
     font-size: 14px;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Narrow screens: one card per row.
+
+   Six columns cannot be read on a phone, and a table that scrolls sideways
+   makes every row a two-handed job. So the table stops being a grid: the header
+   row is dropped, each `<tr>` becomes a card, and each cell prints the heading
+   it lost in front of its value — from the `data-label` the component put there.
+   ────────────────────────────────────────────────────────────────────────── */
+@media (max-width: 900px) {
+    /* The frame moves from the table to the individual rows. */
+    .shell {
+        background: none;
+        border: none;
+        border-radius: 0;
+        overflow: visible;
+    }
+
+    .table,
+    .table tbody {
+        display: block;
+    }
+
+    /* Its labels now live on the cells. */
+    .table thead {
+        display: none;
+    }
+
+    .table tbody tr {
+        display: flex;
+        flex-direction: column;
+        padding: 4px 16px 8px;
+        margin-bottom: 12px;
+        background: var(--row-bg, var(--color-surface));
+        border: 1px solid var(--row-border, var(--color-border));
+        border-radius: var(--radius-lg);
+    }
+
+    .table tbody tr:last-child {
+        margin-bottom: 0;
+    }
+
+    .table td,
+    .table tbody tr.compact td {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 16px;
+        width: auto;
+        padding: 7px 0;
+        border-bottom: none;
+        text-align: right;
+    }
+
+    /* A cell with nothing in it — a client with no phone number — would
+       otherwise be a heading followed by blank space. */
+    .table td:empty {
+        display: none;
+    }
+
+    /* A cell whose column was never labelled — the row's edit and delete
+       buttons, the remove-line button on a sale — has nothing on the left of
+       the line to sit opposite, so it goes to the end of it, where the value
+       of every other line already is. */
+    .table td:not([data-label]) {
+        justify-content: flex-end;
+        padding-top: 10px;
+    }
+
+    .table td[data-label]::before {
+        content: attr(data-label);
+        flex: none;
+        max-width: 45%;
+        text-align: left;
+        font-size: 11.5px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--color-text-subtle);
+    }
+
+    /* The row's identifying cell heads its card whichever column it sat in:
+       «Назначение» is the third column of the expenses table and still the
+       thing that card is about. */
+    .table td.name {
+        order: -1;
+        display: block;
+        padding: 10px 0;
+        margin-bottom: 4px;
+        border-bottom: 1px solid var(--color-row-divider);
+        font-size: 16px;
+        font-weight: 700;
+        text-align: left;
+    }
+
+    .table td.name::before {
+        content: none;
+    }
+
+    /* A row made of form controls becomes a small form, not a list of facts:
+       label above, control across the full width. Set opposite its own heading
+       the way a value is, each box would start at the width of the word in
+       front of it and the card would come out ragged down one side. */
+    .table tbody tr.compact td {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 5px;
+        text-align: left;
+    }
+
+    .table tbody tr.compact td[data-label]::before {
+        max-width: none;
+    }
+
+    .table td > input,
+    .table td > select {
+        width: 100%;
+        min-width: 0;
+    }
+
+    /* Column direction, so it is the cross axis that puts the lone
+       remove-line button at the end of its line. */
+    .table tbody tr.compact td:not([data-label]) {
+        align-items: flex-end;
+    }
+
+    .table td.empty {
+        display: block;
+        padding: 18px 0;
+        text-align: left;
+    }
 }

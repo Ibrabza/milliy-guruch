@@ -59,3 +59,19 @@
 .numeric[type="number"] {
     appearance: textfield;
 }
+
+/* Sixteen pixels is not a taste here: iOS Safari zooms the whole page in when a
+   field smaller than that takes focus, and does not zoom back out — every form
+   in the app would leave the user pinching. The controls also grow a little,
+   because a 34px-high box is not a comfortable tap target. */
+@media (max-width: 900px) {
+    .control {
+        font-size: 16px;
+        padding: 12px;
+    }
+
+    .dense {
+        font-size: 16px;
+        padding: 10px 12px;
+    }
+}

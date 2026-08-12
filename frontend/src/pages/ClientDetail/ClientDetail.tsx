@@ -1,8 +1,9 @@
 import { observer } from 'mobx-react-lite';
 import { useState } from 'react';
-import { LuPencil, LuTrash2, LuWallet } from 'react-icons/lu';
+import { LuFileSpreadsheet, LuPencil, LuTrash2, LuWallet } from 'react-icons/lu';
 import { useNavigate, useParams } from 'react-router';
 
+import ClientReportDialog from '../../features/ClientReportDialog/ClientReportDialog.tsx';
 import ConfirmDeleteDialog from '../../features/ConfirmDeleteDialog/ConfirmDeleteDialog.tsx';
 import EditClientDialog from '../../features/EditClientDialog/EditClientDialog.tsx';
 import EditPaymentDialog from '../../features/EditPaymentDialog/EditPaymentDialog.tsx';
@@ -26,6 +27,7 @@ function ClientDetail() {
   const navigate = useNavigate();
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [editingSale, setEditingSale] = useState<Sale | null>(null);
   const [deletingSale, setDeletingSale] = useState<Sale | null>(null);
   const [editingPayment, setEditingPayment] = useState<Payment | null>(null);
@@ -76,6 +78,13 @@ function ClientDetail() {
                 </Button>
               </>
             )}
+            {/* Anybody may send a client their own statement — it reports what
+                they already bought and changes nothing, so it is not gated the
+                way the corrections beside it are. */}
+            <Button type="secondary" onClick={() => setReportOpen(true)}>
+              <Icon glyph={LuFileSpreadsheet} size={16} />
+              Счёт-сверка
+            </Button>
             <Button type="primary" onClick={() => void navigate(routes.recordPayment(client.id))}>
               <Icon glyph={LuWallet} size={18} />
               Внести оплату
@@ -165,6 +174,8 @@ function ClientDetail() {
           </tbody>
         </Table>
       )}
+
+      {reportOpen && <ClientReportDialog client={client} onClose={() => setReportOpen(false)} />}
 
       {editOpen && <EditClientDialog client={client} onClose={() => setEditOpen(false)} />}
 

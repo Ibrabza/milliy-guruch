@@ -89,6 +89,12 @@
   box-sizing: border-box;
 }
 
+html {
+  /* Landscape on iOS otherwise inflates the body text on its own and leaves the
+     layout reading at two different sizes depending on how the phone is held. */
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   margin: 0;
   background: var(--color-bg);
@@ -169,4 +175,19 @@ img {
 
 #root {
   height: 100vh;
+  /* The dynamic unit tracks a phone browser's collapsing toolbars; 100vh is the
+     tallest the viewport ever is, which puts the bottom bar under the chrome. */
+  height: 100dvh;
+}
+
+@media (max-width: 900px) {
+  h1 {
+    font-size: 23px;
+  }
+  h2 {
+    font-size: 20px;
+  }
+  h3 {
+    font-size: 18px;
+  }
 }

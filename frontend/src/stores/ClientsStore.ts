@@ -8,6 +8,8 @@ import type {
   Id,
   Payment,
   Sale,
+  SalesReport,
+  SalesReportRange,
   UpdateClientInput,
   UpdatePaymentInput,
 } from '../shared/api/types.ts';
@@ -172,5 +174,20 @@ export class ClientsStore {
 
   removePayment(paymentId: Id) {
     return this.data.removePayment(paymentId);
+  }
+
+  /* ── the client statement ────────────────────────────────────────────────
+     Not derived here, unlike every balance above it. The document covers a
+     period rather than the present, and it is the one the customer receives —
+     so it comes from the server, which renders the preview and the spreadsheet
+     from a single query and cannot let the two disagree.
+     ─────────────────────────────────────────────────────────────────────── */
+
+  loadReport(clientId: Id, range: SalesReportRange): Promise<SalesReport> {
+    return this.data.loadClientReport(clientId, range);
+  }
+
+  reportUrl(clientId: Id, range: SalesReportRange): string {
+    return this.data.clientReportUrl(clientId, range);
   }
 }

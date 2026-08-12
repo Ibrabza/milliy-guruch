@@ -78,31 +78,45 @@ async function post(text: string): Promise<void> {
   }
 }
 
-let sender: Sender = post;
+/**
+ * A stub installed by a test, if any.
+ *
+ * `undefined` -- the normal state -- means "use the real transport, if the
+ * credentials are there". A stub is an explicit override and therefore takes
+ * precedence over `config.telegram.enabled`: a test that installs one wants to
+ * observe what would have been sent, and the suite deliberately reports
+ * `enabled === false` so that nothing ever reaches the network by accident.
+ */
+let override: Sender | undefined;
 
 /**
  * Replace the transport. Tests only.
  *
- * Returns the previous sender so a test can restore it, which matters because
- * the module is imported once per process and a leaked stub would silently
- * apply to every later test in the file.
+ * Returns the previous stub so a test can restore it, which matters because the
+ * module is imported once per process and a leaked stub would silently apply to
+ * every later test in the file.
  */
-export function setSender(next: Sender): Sender {
-  const previous = sender;
-  sender = next;
+export function setSender(next: Sender | undefined): Sender | undefined {
+  const previous = override;
+  override = next;
   return previous;
 }
 
 /**
  * Send a message, or do nothing if Telegram is not configured.
  *
- * "Not configured" is the normal state in development and in the test suite, so
- * it is silent rather than logged -- a warning on every sale in every test run
- * is noise that trains people to ignore the log.
+ * "Not configured" is the normal state in development and is always the state
+ * under test, so it is silent rather than logged -- a warning on every sale in
+ * every test run is noise that trains people to ignore the log.
  */
 export async function sendMessage(text: string): Promise<void> {
+  if (override !== undefined) {
+    await override(text);
+    return;
+  }
+
   if (!config.telegram.enabled) return;
-  await sender(text);
+  await post(text);
 }
 
 /** Whether a message would actually be sent. Used by the health/diagnostic path. */

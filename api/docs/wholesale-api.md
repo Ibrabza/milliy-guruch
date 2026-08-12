@@ -16,6 +16,7 @@ on. Session rules, the error envelope and the id/date conventions are in
 - [Incomes (deliveries)](#incomes-deliveries)
 - [Clients](#clients)
 - [Sales](#sales)
+- [Client statement / Excel export](#get-apiwholesaleclientsidreport--session-required)
 - [Suppliers](#suppliers)
 - [Payments](#payments)
 - [Errors worth handling by name](#errors-worth-handling-by-name)
@@ -316,6 +317,76 @@ snapshot either way — only the client disappears from `clients`.
 | Status | When |
 | --- | --- |
 | 404 | No such client |
+
+### `GET /api/wholesale/clients/:id/report` — session required
+
+A client's purchases over a date range: one row per sale **line**, plus the
+total. This is what the Excel export is built from, and it exists separately so
+a screen can preview the document before anyone downloads it.
+
+Both `from` and `to` are **required** and **inclusive**.
+
+```
+GET /api/wholesale/clients/1/report?from=2026-08-01&to=2026-08-31
+```
+
+```json
+{
+  "client": { "id": "1", "name": "Джавлон Ака", "phone": "+998901234567" },
+  "from": "2026-08-01",
+  "to": "2026-08-31",
+  "rows": [
+    { "date": "2026-08-01", "saleId": "1", "itemId": "1", "itemName": "Рис Лазер",
+      "unit": "кг", "price": 12000, "qty": 25, "total": 300000 }
+  ],
+  "totals": { "total": 600000, "rows": 4 }
+}
+```
+
+Rows are **ascending by date** — the opposite of every other list here. A
+statement reads from the start of the period.
+
+`totals.total` is summed from the rows the document contains, so it always
+equals the column a reader can add up themselves. Sales that were deleted are
+excluded, exactly as they are from the snapshot: a statement has to agree with
+the app.
+
+| Status | When |
+| --- | --- |
+| 400 | `from` or `to` missing, malformed, or `from` after `to` |
+| 404 | No such client |
+
+### `GET /api/wholesale/clients/:id/report.xlsx` — session required
+
+The same data as a real `.xlsx`. Same query parameters, same validation.
+
+```
+Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+Content-Disposition: attachment; filename="report.xlsx";
+                     filename*=UTF-8''%D0%9F%D1%80%D0%BE%D0%B4%D0%B0%D0%B6%D0%B8_...
+```
+
+Sheet layout — `Дата | Товар | Ед. | Цена | Количество | Сумма`, with a bold
+**Итого** row directly beneath the last line, in the Сумма column.
+
+**Download it with a plain link, not `fetch`.** It is an authenticated `GET`,
+so an anchor or `window.open` carries the session cookie automatically:
+
+```tsx
+<a href={`/api/wholesale/clients/${id}/report.xlsx?from=${from}&to=${to}`} download>
+  Скачать Excel
+</a>
+```
+
+Fetching it as a blob and synthesising an anchor works too but buys nothing —
+and loses the browser's own progress and error handling.
+
+Money and quantities are **real numeric cells** with a `#,##0` format, not
+pre-formatted strings. That is what lets the recipient select the column and see
+Excel's own sum agree with the Итого row. The total is a literal value rather
+than a `SUM()` formula, deliberately: a document whose total recalculates when
+somebody clicks in it is no longer evidence of anything.
+
 
 ---
 

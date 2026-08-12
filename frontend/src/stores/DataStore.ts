@@ -17,6 +17,8 @@ import type {
   ItemType,
   Payment,
   Sale,
+  SalesReport,
+  SalesReportRange,
   Supplier,
   UpdateClientInput,
   UpdateIncomeInput,
@@ -338,6 +340,21 @@ export class DataStore {
     runInAction(() => {
       this.settings = settings;
     });
+  }
+
+  /* ── the client statement ────────────────────────────────────────────────
+     A read that changes nothing here. It answers a question about a period
+     rather than about the current state, so the result belongs to the screen
+     that asked for it and is deliberately not cached in the snapshot — two
+     people looking at two ranges would otherwise overwrite each other.
+     ─────────────────────────────────────────────────────────────────────── */
+
+  loadClientReport(clientId: Id, range: SalesReportRange): Promise<SalesReport> {
+    return this.repository.loadClientReport(clientId, range);
+  }
+
+  clientReportUrl(clientId: Id, range: SalesReportRange): string {
+    return this.repository.clientReportUrl(clientId, range);
   }
 
   private replaceItem(item: Item): void {

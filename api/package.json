@@ -31,6 +31,7 @@
     "helmet": "^8.0.0",
     "morgan": "^1.10.0",
     "pg": "^8.13.1",
+    "write-excel-file": "^4.1.1",
     "zod": "^4.4.3"
   },
   "devDependencies": {

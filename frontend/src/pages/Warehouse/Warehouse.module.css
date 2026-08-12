@@ -54,3 +54,27 @@
     font-size: 11.5px;
     color: var(--color-text-muted);
 }
+
+/* The fixed 196px is a wide-screen instruction: it keeps the strip from
+   stretching. A phone is barely two cards wide, so below this they pair up
+   exactly rather than leaving a ragged half-column down one side. */
+@media (max-width: 900px) {
+    .lowStockStrip {
+        gap: 12px;
+        margin-bottom: 28px;
+    }
+}
+
+@media (max-width: 600px) {
+    .lowStockCard {
+        width: calc(50% - 6px);
+    }
+}
+
+/* Two abreast is roughly the 196px the design draws them at. Below this they
+   would be too narrow to hold «Масло подсолнечное» on two lines. */
+@media (max-width: 360px) {
+    .lowStockCard {
+        width: 100%;
+    }
+}

@@ -26,6 +26,9 @@ import type {
   UpdateSupplierInput,
   UpdateSupplierPaymentInput,
 } from '../schemas/wholesale.ts';
+import type { SalesReportQuery } from '../schemas/salesReport.ts';
+import * as salesReportService from '../services/salesReportService.ts';
+import { salesReportFilename, salesReportToXlsx } from '../services/salesReportXlsx.ts';
 import * as wholesaleService from '../services/wholesaleService.ts';
 
 interface IdParams extends ParamsDictionary {
@@ -304,4 +307,60 @@ export async function updateSupplierPayment(
 export async function deleteSupplierPayment(req: Request<IdParams>, res: Response): Promise<void> {
   await wholesaleService.deleteSupplierPayment(req.params.id);
   res.status(204).end();
+}
+
+/* ── the client statement ─────────────────────────────────────────────────
+   A client's purchases over a date range, as JSON for the screen and as an
+   .xlsx for the customer. Both come from the same query, so the file and the
+   preview can never disagree.
+   ───────────────────────────────────────────────────────────────────────── */
+
+/**
+ * GET /api/wholesale/clients/:id/report?from=&to=
+ *
+ * The rows and the total, for rendering on screen before anybody downloads
+ * anything. Same shape the spreadsheet is built from.
+ */
+export async function getClientReport(
+  req: Request<IdParams, unknown, unknown, SalesReportQuery>,
+  res: Response,
+): Promise<void> {
+  res.json(await salesReportService.salesReport(req.params.id, req.query));
+}
+
+/**
+ * GET /api/wholesale/clients/:id/report.xlsx?from=&to=
+ *
+ * The document itself.
+ *
+ * A plain authenticated GET, deliberately: the browser can download it with an
+ * ordinary link or `window.open`, which carries the session cookie without the
+ * client having to fetch a blob and synthesise an anchor. A POST returning a
+ * body would need exactly that dance for no gain.
+ *
+ * The filename is UTF-8 and reaches the browser through `filename*`, the RFC
+ * 5987 form. The plain `filename` beside it is ASCII-only and exists for
+ * clients that ignore the starred parameter -- without it they invent something
+ * from the URL, and every client's file would be called `report.xlsx`.
+ */
+export async function getClientReportXlsx(
+  req: Request<IdParams, unknown, unknown, SalesReportQuery>,
+  res: Response,
+): Promise<void> {
+  const report = await salesReportService.salesReport(req.params.id, req.query);
+  const buffer = await salesReportToXlsx(report);
+  const filename = salesReportFilename(report);
+
+  res.setHeader(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  );
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="report.xlsx"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+  );
+  // Set explicitly so the browser can show a progress bar rather than a spinner
+  // of unknown length.
+  res.setHeader('Content-Length', String(buffer.length));
+  res.end(buffer);
 }

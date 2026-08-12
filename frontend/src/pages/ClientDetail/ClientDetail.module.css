@@ -6,6 +6,14 @@
     max-width: 460px;
 }
 
+/* Both figures are sums, and a sum does not fit in half a narrow phone. */
+@media (max-width: 560px) {
+    .stats {
+        grid-template-columns: 1fr;
+        margin-bottom: 28px;
+    }
+}
+
 /* Sales history and payment history are two separate ledgers, not one merged
    list: a payment against a debt is not a transaction on any single sale. */
 .salesTable {

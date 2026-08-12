@@ -34,3 +34,14 @@
     min-width: 56px;
     text-align: center;
 }
+
+@media (max-width: 900px) {
+    .bar {
+        margin-top: 18px;
+    }
+
+    .step {
+        width: 40px;
+        height: 40px;
+    }
+}

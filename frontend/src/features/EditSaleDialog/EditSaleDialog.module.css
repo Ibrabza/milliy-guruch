@@ -80,3 +80,23 @@
     font-size: 13.5px;
     line-height: 1.4;
 }
+
+@media (max-width: 900px) {
+    /* As on the new-sale screen: the line-item table becomes a card per line,
+       and the column widths have nothing left to describe. */
+    .itemCell,
+    .qtyCell,
+    .priceCell,
+    .removeCell {
+        width: auto;
+        min-width: 0;
+    }
+
+    .addRow {
+        align-self: stretch;
+    }
+
+    .paid {
+        max-width: none;
+    }
+}

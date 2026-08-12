@@ -1,6 +1,9 @@
 .shell {
     display: flex;
     height: 100vh;
+    /* Follows the phone's shrinking toolbars, where 100vh is the *largest* the
+       viewport ever gets and would hide the bottom bar behind Safari's chrome. */
+    height: 100dvh;
     overflow: hidden;
     background: var(--color-bg);
     color: var(--color-text);
@@ -162,4 +165,164 @@
 .error {
     color: var(--color-danger);
     font-size: 15px;
+}
+
+/* ── the phone frame ──────────────────────────────────────────────────────
+   All three pieces below are laid out here and shown only under the
+   breakpoint. Because they are siblings of the scrolling content well rather
+   than children of it, the top and bottom bars are pinned without `position:
+   fixed` — nothing overlaps the page, so nothing needs padding to compensate.
+   ────────────────────────────────────────────────────────────────────────── */
+
+.topbar,
+.bottombar,
+.sectionTabs {
+    display: none;
+}
+
+@media (max-width: 900px) {
+    .shell {
+        flex-direction: column;
+    }
+
+    /* The rail and its handle have no place here; the bars below replace them. */
+    .sidebar,
+    .resizer {
+        display: none;
+    }
+
+    .topbar {
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 16px;
+        padding-top: calc(10px + env(safe-area-inset-top, 0px));
+        background: var(--color-surface);
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    .topbarBrand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        font-size: 15px;
+        font-weight: 800;
+        letter-spacing: -0.01em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .markSmall {
+        width: 26px;
+        height: 26px;
+        flex: none;
+        border-radius: 8px;
+        background: var(--brand-gradient);
+    }
+
+    .topbarAccount {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+    }
+
+    /* The name gives way before the way out does. */
+    .topbarAccount .username {
+        max-width: 96px;
+    }
+
+    .content {
+        padding: 18px 14px 28px;
+    }
+
+    .bottombar {
+        display: flex;
+        flex: none;
+        align-items: stretch;
+        background: var(--color-surface);
+        border-top: 1px solid var(--color-border);
+        /* Clears the home indicator on a gesture-bar phone. */
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    .navTab {
+        flex: 1 1 0;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        padding: 7px 2px 8px;
+        font-size: 10.5px;
+        font-weight: 700;
+        color: var(--color-text-muted);
+        text-decoration: none;
+    }
+
+    .navTab:hover {
+        color: var(--color-text-muted);
+    }
+
+    /* The selected section, in the rail's own language: the accent, over the
+       same tint the rail puts behind its active item. */
+    .navTabIcon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 52px;
+        max-width: 100%;
+        height: 26px;
+        border-radius: var(--radius-pill);
+    }
+
+    .navTabLabel {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .navTabActive,
+    .navTabActive:hover {
+        color: var(--color-accent);
+    }
+
+    .navTabActive .navTabIcon {
+        background: var(--color-accent-soft);
+    }
+
+    /* Расходы / Сотрудники, at the head of the section «Компания» opens onto.
+       A segmented control rather than a second row of tabs, so it reads as a
+       choice within this page and not as more navigation. */
+    .sectionTabs {
+        display: flex;
+        gap: 4px;
+        padding: 4px;
+        margin-bottom: 18px;
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-pill);
+    }
+
+    .sectionTab {
+        flex: 1;
+        padding: 9px 12px;
+        border-radius: var(--radius-pill);
+        font-size: 13.5px;
+        font-weight: 700;
+        color: var(--color-text-secondary);
+        text-align: center;
+        text-decoration: none;
+    }
+
+    .sectionTabActive,
+    .sectionTabActive:hover {
+        background: var(--color-accent-soft);
+        color: var(--color-accent);
+    }
 }

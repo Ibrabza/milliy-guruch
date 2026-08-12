@@ -38,3 +38,10 @@
     color: var(--color-text-muted);
     font-size: 14px;
 }
+
+@media (max-width: 900px) {
+    .form {
+        max-width: none;
+        padding: 20px;
+    }
+}

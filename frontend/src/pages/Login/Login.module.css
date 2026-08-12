@@ -67,3 +67,16 @@
     font-size: 15px;
     font-weight: 600;
 }
+
+@media (max-width: 900px) {
+    .screen {
+        /* Follows the phone's collapsing toolbars, as the app shell does. */
+        height: 100dvh;
+        padding: 16px;
+    }
+
+    .card {
+        width: 100%;
+        padding: 26px 22px;
+    }
+}

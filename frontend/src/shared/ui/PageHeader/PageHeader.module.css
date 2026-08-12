@@ -44,3 +44,47 @@
     font-weight: 800;
     margin: 0 0 14px;
 }
+
+/* Below the layout breakpoint the rail is gone and the page has the width to
+   itself, so the header only tightens up. */
+@media (max-width: 900px) {
+    .header {
+        gap: 14px;
+        margin-bottom: 22px;
+    }
+
+    .title {
+        font-size: 23px;
+    }
+
+    .subtitle {
+        margin-bottom: 20px;
+    }
+
+    .back {
+        margin-bottom: 12px;
+    }
+}
+
+/* On a phone the actions cannot sit beside the title — «Добавить поставщика»
+   alone is wider than the space left over. They drop underneath and share the
+   width instead: two to a row where two fit, and a lone third stretches across
+   the next one rather than sitting stranded at half width.
+
+   A tablet still has room for the row, so this starts lower than the layout
+   breakpoint does — a single button spread across 768px reads as a banner. */
+@media (max-width: 600px) {
+    .header {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .actions {
+        flex: initial;
+        flex-wrap: wrap;
+    }
+
+    .actions > * {
+        flex: 1 1 140px;
+    }
+}

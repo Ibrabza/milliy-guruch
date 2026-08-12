@@ -15,6 +15,8 @@ import type {
   ItemType,
   Payment,
   Sale,
+  SalesReport,
+  SalesReportRange,
   Snapshot,
   Supplier,
   SupplierDetail,
@@ -147,4 +149,23 @@ export interface Repository {
   ): Promise<SupplierPayment>;
 
   deleteSupplierPayment(paymentId: Id): Promise<void>;
+
+  /* ── the client statement ────────────────────────────────────────────────
+     A read and a URL rather than two reads. The server renders both the table
+     and the spreadsheet from one query, which is what stops the preview on
+     screen and the file in the customer's inbox from ever disagreeing.
+     ─────────────────────────────────────────────────────────────────────── */
+
+  /** What the client bought over the period, one row per sale line. */
+  loadClientReport(clientId: Id, range: SalesReportRange): Promise<SalesReport>;
+
+  /**
+   * Where the `.xlsx` lives — a URL, not a request.
+   *
+   * The download is an authenticated `GET`, so an ordinary link carries the
+   * session cookie and the browser handles the transfer, the filename and the
+   * progress itself. Fetching it as a blob would buy nothing and lose all
+   * three.
+   */
+  clientReportUrl(clientId: Id, range: SalesReportRange): string;
 }

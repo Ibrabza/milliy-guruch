@@ -17,6 +17,14 @@
     background-color: var(--color-danger-bg);
 }
 
+/* The width above is a column instruction, and below the breakpoint there are
+   no columns — the cell is a line in a card and takes the width of one. */
+@media (max-width: 900px) {
+    .column {
+        width: auto;
+    }
+}
+
 /* Visible to a screen reader, to nobody else. */
 .srOnly {
     position: absolute;

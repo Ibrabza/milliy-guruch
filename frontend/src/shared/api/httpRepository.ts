@@ -1,3 +1,4 @@
+import { env } from '../config/env.ts';
 import { http } from './http.ts';
 import type { Repository } from './repository.ts';
 import type {
@@ -17,6 +18,8 @@ import type {
   ItemType,
   Payment,
   Sale,
+  SalesReport,
+  SalesReportRange,
   Snapshot,
   Supplier,
   SupplierDetail,
@@ -216,5 +219,28 @@ export class HttpRepository implements Repository {
 
   async deleteSupplierPayment(paymentId: Id): Promise<void> {
     await http.delete(`/wholesale/supplier-payments/${paymentId}`);
+  }
+
+  /* ── the client statement ──────────────────────────────────────────────── */
+
+  async loadClientReport(clientId: Id, range: SalesReportRange): Promise<SalesReport> {
+    const response = await http.get<SalesReport>(`/wholesale/clients/${clientId}/report`, {
+      params: range,
+    });
+    return response.data;
+  }
+
+  /**
+   * Built by hand rather than through axios, because nothing is being
+   * requested: the string goes into an `href` and the browser makes the call.
+   * That means it cannot lean on the instance's `baseURL`, so it reads the same
+   * `env.apiBaseUrl` the instance was configured from.
+   */
+  clientReportUrl(clientId: Id, range: SalesReportRange): string {
+    // Spelled out rather than handing `range` straight to URLSearchParams: an
+    // interface has no index signature, and listing the two parameters keeps
+    // the URL honest if the type ever grows a third field.
+    const query = new URLSearchParams({ from: range.from, to: range.to }).toString();
+    return `${env.apiBaseUrl}/wholesale/clients/${encodeURIComponent(clientId)}/report.xlsx?${query}`;
   }
 }

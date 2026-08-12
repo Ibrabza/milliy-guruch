@@ -61,3 +61,37 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+
+@media (max-width: 900px) {
+    .filters {
+        padding: 12px;
+        gap: 10px;
+    }
+
+    /* Each control takes the whole row; the two dates share one, because «С»
+       and «По» are read as a pair and stacking them hides that. */
+    .searchField,
+    .filterControl {
+        flex: 1 1 100%;
+        width: 100%;
+        min-width: 0;
+        padding-bottom: 0;
+        margin-bottom: 0;
+    }
+
+    .dateField {
+        flex: 1 1 calc(50% - 6px);
+        width: auto;
+        min-width: 0;
+    }
+
+    /* The truncation above is a column width defending the figures beside it.
+       In a card the note has the row to itself, so it says the whole thing. */
+    .note {
+        max-width: none;
+        overflow: visible;
+        text-overflow: clip;
+        white-space: normal;
+        text-align: right;
+    }
+}

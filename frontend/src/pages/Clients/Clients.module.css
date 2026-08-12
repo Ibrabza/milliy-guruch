@@ -75,3 +75,41 @@
     color: var(--color-danger-text);
     font-weight: 700;
 }
+
+@media (max-width: 900px) {
+    .cutline {
+        gap: 12px;
+        padding: 14px;
+    }
+
+    .cutlineField {
+        flex: 1 1 100%;
+        flex-wrap: wrap;
+    }
+
+    .cutlineField input {
+        flex: 1 1 120px;
+        width: auto;
+    }
+
+    .cutlineHint {
+        min-width: 0;
+    }
+
+    /* The row is a card now, and a card is tinted by its own background — the
+       cell trick above would leave the padding around the cells white.
+
+       Handed over as custom properties rather than as a background: the table's
+       own rules paint the row, and a property set here reaches them wherever
+       they sit in the cascade, which a competing declaration would not. */
+    .overCutline {
+        --row-bg: var(--color-danger-bg);
+        --row-hover-bg: #fbdde3;
+        --row-border: #f3c4cd;
+    }
+
+    .overCutline td,
+    .overCutline:hover td {
+        background-color: transparent;
+    }
+}

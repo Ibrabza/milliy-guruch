@@ -31,7 +31,12 @@
     width: 70px;
 }
 
+/* A column, so the `gap` below actually spaces the total, the payment field and
+   the remainder. Card only lays itself out when it is a `form` card, and this
+   one is not — it keeps the plainer radius — so the stacking is set here. */
 .summary {
+    display: flex;
+    flex-direction: column;
     max-width: 420px;
     margin-top: 30px;
     padding: 24px;
@@ -70,4 +75,32 @@
     color: var(--color-danger);
     font-size: 0.875rem;
     line-height: 1.4;
+}
+
+@media (max-width: 900px) {
+    .clientRow {
+        flex-direction: column;
+        align-items: stretch;
+        max-width: none;
+        margin-bottom: 22px;
+    }
+
+    /* Column widths, with no columns left to size — each line of the card takes
+       the width the label leaves it. */
+    .itemCell,
+    .qtyCell,
+    .priceCell,
+    .removeCell {
+        width: auto;
+        min-width: 0;
+    }
+
+    .addRow {
+        width: 100%;
+    }
+
+    .summary {
+        max-width: none;
+        padding: 20px;
+    }
 }

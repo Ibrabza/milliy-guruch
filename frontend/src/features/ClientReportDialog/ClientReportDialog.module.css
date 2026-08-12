@@ -1,0 +1,54 @@
+/* «С» and «По» side by side: they are one statement about a period, and two
+   identical boxes stacked would give no hint which end is which. */
+.range {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.note {
+    margin: -6px 0 0;
+    font-size: 12.5px;
+    color: var(--color-text-subtle);
+}
+
+.status {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--color-text-muted);
+}
+
+/* What the period comes to, in the shape the foot of the document uses — the
+   count on the left, the money on the right — so the preview and the file are
+   recognisably the same statement. */
+.totals {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--color-border);
+}
+
+.totalsLabel {
+    font-size: 13px;
+    color: var(--color-text-muted);
+}
+
+.totalsValue {
+    font-size: 20px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+/* The download wears the primary button's clothes but is an anchor, so it
+   arrives carrying the stylesheet's link colour — which on the filled accent
+   background is the accent on itself. Pinned in both states. */
+.download {
+    text-decoration: none;
+}
+
+.download,
+.download:hover {
+    color: #fff;
+}

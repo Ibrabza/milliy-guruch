@@ -146,6 +146,54 @@ export interface SupplierDetail {
   payments: SupplierPaymentDetail[];
 }
 
+/* ── the client statement ─────────────────────────────────────────────────
+   What one client bought over a period: the document the counter sends when
+   somebody asks «что я брал в августе?».
+
+   One row per sale *line*, not per sale. A client wants the rice and the sacks
+   priced separately; «Продажа №47 — 540 000» is a figure they cannot check
+   against anything they remember.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+export interface SalesReportRow {
+  date: IsoDate;
+  saleId: Id;
+  itemId: Id;
+  itemName: string;
+  /** кг, шт, л, мл — a quantity without its unit is ambiguous on paper. */
+  unit: string;
+  price: number;
+  qty: number;
+  /**
+   * What the line came to, as the document states it. The server's figure,
+   * which accounts for any line discount — `price × qty` does not, so this is
+   * displayed rather than recomputed.
+   */
+  total: number;
+}
+
+export interface SalesReport {
+  client: { id: Id; name: string; phone: string };
+  from: IsoDate;
+  to: IsoDate;
+  /**
+   * Ascending by date — the opposite of every other list in this API, because
+   * a statement reads from the start of the period. Do not re-sort it.
+   */
+  rows: SalesReportRow[];
+  /**
+   * `total` is summed from exactly the rows above, so it always equals the
+   * column the recipient can add up themselves.
+   */
+  totals: { total: number; rows: number };
+}
+
+/** Both bounds required, both inclusive. There is no "all time". */
+export interface SalesReportRange {
+  from: IsoDate;
+  to: IsoDate;
+}
+
 /**
  * Business-wide settings — policy choices rather than records of anything that
  * happened, which is why changing one needs the root permission.

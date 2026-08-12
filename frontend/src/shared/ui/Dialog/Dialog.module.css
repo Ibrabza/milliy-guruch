@@ -49,3 +49,41 @@
     justify-content: flex-end;
     gap: 10px;
 }
+
+/* On a phone a centred box with a margin all round wastes the only screen
+   dimension there is and puts its buttons in the middle of the display. It
+   becomes a sheet on the bottom edge instead: full width, capped so a long
+   form scrolls rather than pushing its confirm button off the top, and rounded
+   only where it meets the page.
+
+   The three widths are re-stated together because the wide and narrow variants
+   are declared after `.dialog` above and would otherwise still win here. */
+@media (max-width: 900px) {
+    .backdrop {
+        align-items: flex-end;
+        padding: 0;
+    }
+
+    .dialog,
+    .narrow,
+    .wide {
+        width: 100%;
+        max-height: 92dvh;
+        overflow-y: auto;
+        padding: 22px 18px;
+        /* Keeps the buttons above the home indicator. */
+        padding-bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+        border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
+    }
+
+    /* Full width and stacked, with the action the dialog is asking about on
+       top — the thumb reaches the bottom of the screen first, and that is
+       where «Отмена» belongs. */
+    .actions {
+        flex-direction: column-reverse;
+    }
+
+    .actions > * {
+        width: 100%;
+    }
+}

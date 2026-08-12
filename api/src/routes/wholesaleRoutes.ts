@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { ParamsDictionary } from 'express-serve-static-core';
 
 import {
   createClient,
@@ -17,6 +18,8 @@ import {
   deleteSale,
   deleteSupplier,
   deleteSupplierPayment,
+  getClientReport,
+  getClientReportXlsx,
   getSnapshot,
   getSupplier,
   listSuppliers,
@@ -33,6 +36,7 @@ import {
 import { wrap } from '../middleware/asyncHandler.ts';
 import { requireRoot } from '../middleware/auth.ts';
 import { validate } from '../middleware/validate.ts';
+import { salesReportQuery, type SalesReportQuery } from '../schemas/salesReport.ts';
 import {
   clientIdParams,
   createClientSchema,
@@ -60,6 +64,10 @@ import {
   updateSupplierPaymentSchema,
   updateSupplierSchema,
 } from '../schemas/wholesale.ts';
+
+interface IdParams extends ParamsDictionary {
+  id: string;
+}
 
 const router = Router();
 
@@ -179,6 +187,36 @@ router.patch(
 );
 
 router.delete('/clients/:id', rootOnly, validate({ params: clientIdParams }), wrap(deleteClient));
+
+/**
+ * The client statement: what they bought between two dates, and what it came to.
+ *
+ * Open to anyone signed in. It is a read of the client's own purchase history,
+ * the same data the sales screen already shows, assembled into the shape a
+ * customer asks for -- and the person at the counter who fields "can you send
+ * me August?" is exactly who should be able to answer it.
+ *
+ * Two routes over one query. The JSON one renders the preview; the .xlsx one is
+ * the document. Sharing the service is what stops the file and the screen from
+ * ever disagreeing, which is the whole reason this is generated server-side.
+ */
+router.get(
+  '/clients/:id/report',
+  validate<IdParams, unknown, unknown, SalesReportQuery>({
+    params: clientIdParams,
+    query: salesReportQuery,
+  }),
+  wrap(getClientReport),
+);
+
+router.get(
+  '/clients/:id/report.xlsx',
+  validate<IdParams, unknown, unknown, SalesReportQuery>({
+    params: clientIdParams,
+    query: salesReportQuery,
+  }),
+  wrap(getClientReportXlsx),
+);
 
 /* ── sales ────────────────────────────────────────────────────────────── */
 

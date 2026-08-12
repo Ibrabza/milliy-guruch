@@ -8,6 +8,7 @@ covering the screen you are building. Everything else is reference.
 | **[api.md](./api.md)** | Auth, the error envelope, users, warehouses. The conventions every other endpoint inherits. |
 | **[wholesale-api.md](./wholesale-api.md)** | The counter: items, deliveries, clients, sales, suppliers, payments. |
 | **[staff-expenses-api.md](./staff-expenses-api.md)** | Staff and company expenses, with the filter contract. |
+| **[client-report-export.md](./client-report-export.md)** | The client statement screen and its Excel download. |
 | [telegram-notifications.md](./telegram-notifications.md) | Sale notifications to a Telegram group. Server-side only — nothing for the frontend to wire. |
 | [schema.md](./schema.md) | The database. Read it when a response shape puzzles you and you want the reason. |
 | [examples.sql](./examples.sql) | Query cookbook. Backend reference; you will not need it. |
@@ -103,6 +104,7 @@ Generated from the live route table.
 | POST | `/api/wholesale/{item-types,items,incomes,clients,sales,payments}` | session |
 | POST | `/api/wholesale/{suppliers,supplier-payments}` | session |
 | GET | `/api/wholesale/suppliers`, `/api/wholesale/suppliers/:id` | session |
+| GET | `/api/wholesale/clients/:id/report`, `…/report.xlsx` | session |
 | PATCH | `/api/wholesale/items/:id/min-qty` | session — *the one edit an accountant may make* |
 | PATCH, DELETE | everything else under `/api/wholesale/*` | **root permission** |
 | GET | `/api/staff`, `/api/staff/:id` | session |
