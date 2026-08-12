@@ -30,6 +30,7 @@ function SupplierDetail() {
   const [deletingPayment, setDeletingPayment] = useState<SupplierPaymentDetail | null>(null);
 
   const canManage = auth.isRoot;
+  const canSeePhone = auth.canSeePurchasing;
   const backToSuppliers = () => void navigate(routes.suppliers);
 
   useEffect(() => {
@@ -59,7 +60,9 @@ function SupplierDetail() {
 
       <PageHeader
         title={supplier.name}
-        subtitle={supplier.phone}
+        // Omitted rather than blanked: an empty subtitle would leave a gap
+        // under the name where a number visibly used to be.
+        subtitle={canSeePhone ? supplier.phone : undefined}
         actions={
           <>
             {canManage && (

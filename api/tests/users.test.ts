@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { after, beforeEach, describe, it } from 'node:test';
 import request from 'supertest';
 
+import { query } from '../src/db/pool.ts';
+import { createUserSchema } from '../src/schemas/users.ts';
+import { createUser } from '../src/services/userService.ts';
 import {
   app,
   closeDatabase,
@@ -74,24 +77,94 @@ describe('role enforcement on protected routes', () => {
   });
 });
 
+/**
+ * Account creation moved off HTTP entirely -- see scripts/create-user.ts for
+ * the reasoning. The endpoint is kept as an explicit refusal rather than
+ * deleted, so a caller gets a sentence instead of a 404 that reads as a typo.
+ */
 describe('POST /api/users', () => {
   beforeEach(resetDatabase);
 
-  it('creates a user that can then log in', async () => {
+  it('refuses, and says where to go instead', async () => {
     const admin = await createTestUser({ email: 'admin@example.com', role: 'root_admin' });
     const client = await loginAs(admin);
 
-    const created = await client.post('/api/users').send({
-      email: 'Nodira@Example.com',
+    const response = await client.post('/api/users').send({
+      email: 'nodira@example.com',
       full_name: 'Nodira',
       password: 'a-valid-long-password',
       role: 'accountant',
     });
 
-    assert.equal(created.status, 201);
-    assert.equal(created.body.user.email, 'nodira@example.com');
-    assert.equal(created.body.user.role, 'accountant');
-    assert.doesNotMatch(created.text, /\$argon2/);
+    assert.equal(response.status, 403);
+    assert.equal(response.body.error.code, 'forbidden');
+    assert.match(
+      response.body.error.message,
+      /create-user/,
+      'the message must name the command, or the reader is stuck',
+    );
+  });
+
+  it('creates nothing, even for a root_admin', async () => {
+    const admin = await createTestUser({ email: 'admin@example.com', role: 'root_admin' });
+    const client = await loginAs(admin);
+
+    await client.post('/api/users').send({
+      email: 'nodira@example.com',
+      full_name: 'Nodira',
+      password: 'a-valid-long-password',
+      role: 'accountant',
+    });
+
+    const { rows } = await query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM users WHERE email = 'nodira@example.com'`,
+    );
+    assert.equal(rows[0]?.n, '0');
+  });
+
+  it('is still shut to an accountant', async () => {
+    const clerk = await createTestUser({ email: 'clerk@example.com', role: 'accountant' });
+    const client = await loginAs(clerk);
+
+    assert.equal((await client.post('/api/users').send({})).status, 403);
+  });
+});
+
+/**
+ * The creation rules themselves, at the layer that still owns them.
+ *
+ * These used to be asserted through the endpoint. The endpoint is gone and the
+ * rules are not -- `npm run create-user` calls this exact function, so this is
+ * where they have to be pinned. Losing them along with the route would have
+ * been the quiet cost of that change.
+ */
+describe('creating a user (the path the CLI uses)', () => {
+  beforeEach(resetDatabase);
+
+  /**
+   * Through the schema first, exactly as scripts/create-user.ts does.
+   *
+   * The email is lowercased by `emailField` in the schema, not by the service --
+   * which is precisely why the CLI validates before it calls createUser. A test
+   * that skipped that step would pass while the real path did something else.
+   */
+  it('normalises the email and lets the account log in', async () => {
+    const created = await createUser(
+      createUserSchema.parse({
+        email: 'Nodira@Example.com',
+        full_name: 'Nodira',
+        password: 'a-valid-long-password',
+        role: 'accountant',
+      }),
+    );
+
+    assert.equal(created.email, 'nodira@example.com');
+    assert.equal(created.role, 'accountant');
+    assert.equal(
+      (created as unknown as { password_hash?: string }).password_hash,
+      undefined,
+      'the hash must not come back even here',
+    );
 
     const login = await request(sharedServer())
       .post('/api/auth/login')
@@ -100,44 +173,85 @@ describe('POST /api/users', () => {
     assert.equal(login.status, 200);
   });
 
-  it('rejects a password under 12 characters', async () => {
-    const admin = await createTestUser({ email: 'admin@example.com', role: 'root_admin' });
-    const client = await loginAs(admin);
+  it('defaults the root permission from the role', async () => {
+    const admin = await createUser({
+      email: 'admin2@example.com',
+      full_name: 'Admin',
+      password: 'a-valid-long-password',
+      role: 'root_admin',
+    });
+    assert.equal(admin.is_root, true);
 
-    const response = await client.post('/api/users').send({
+    const clerk = await createUser({
+      email: 'clerk2@example.com',
+      full_name: 'Clerk',
+      password: 'a-valid-long-password',
+      role: 'accountant',
+    });
+    assert.equal(clerk.is_root, false);
+  });
+
+  it('can withhold the permission from an administrator', async () => {
+    const limited = await createUser({
+      email: 'limited@example.com',
+      full_name: 'Limited',
+      password: 'a-valid-long-password',
+      role: 'root_admin',
+      is_root: false,
+    });
+
+    assert.equal(limited.is_root, false);
+    assert.equal(limited.role, 'root_admin');
+  });
+
+  it('refuses the permission to an accountant', async () => {
+    await assert.rejects(
+      createUser({
+        email: 'impossible@example.com',
+        full_name: 'Impossible',
+        password: 'a-valid-long-password',
+        role: 'accountant',
+        is_root: true,
+      }),
+      /root_admin/,
+    );
+  });
+
+  it('refuses a duplicate email', async () => {
+    await createTestUser({ email: 'taken@example.com', role: 'accountant' });
+
+    await assert.rejects(
+      createUser({
+        email: 'taken@example.com',
+        full_name: 'Impostor',
+        password: 'a-valid-long-password',
+        role: 'accountant',
+      }),
+      /already exists/,
+    );
+  });
+
+  /**
+   * The 12-character minimum lives in the schema, which the CLI runs before it
+   * calls the service -- so this is asserted there rather than here.
+   */
+  it('rejects a short password at the schema the CLI validates with', () => {
+    const parsed = createUserSchema.safeParse({
       email: 'nodira@example.com',
       full_name: 'Nodira',
       password: 'short',
       role: 'accountant',
     });
 
-    assert.equal(response.status, 400);
+    assert.equal(parsed.success, false);
     assert.ok(
-      response.body.error.details.some((d: { field: string }) => d.field === 'password'),
-      'expected a validation error naming the password field',
+      parsed.error?.issues.some((i) => i.path.includes('password')),
+      'the failure should name the password',
     );
   });
 
-  it('rejects a duplicate email with 409', async () => {
-    const admin = await createTestUser({ email: 'admin@example.com', role: 'root_admin' });
-    const client = await loginAs(admin);
-
-    const response = await client.post('/api/users').send({
-      email: 'admin@example.com',
-      full_name: 'Impostor',
-      password: 'a-valid-long-password',
-      role: 'accountant',
-    });
-
-    assert.equal(response.status, 409);
-    assert.equal(response.body.error.code, 'conflict');
-  });
-
-  it('strips unknown fields rather than trusting them', async () => {
-    const admin = await createTestUser({ email: 'admin@example.com', role: 'root_admin' });
-    const client = await loginAs(admin);
-
-    const response = await client.post('/api/users').send({
+  it('strips unknown fields rather than trusting them', () => {
+    const parsed = createUserSchema.parse({
       email: 'nodira@example.com',
       full_name: 'Nodira',
       password: 'a-valid-long-password',
@@ -146,10 +260,8 @@ describe('POST /api/users', () => {
       last_login_at: '2020-01-01T00:00:00Z',
     });
 
-    assert.equal(response.status, 201);
-    // Neither smuggled field is in the schema, so zod drops them.
-    assert.equal(response.body.user.is_active, true);
-    assert.equal(response.body.user.last_login_at, null);
+    assert.equal((parsed as Record<string, unknown>).is_active, undefined);
+    assert.equal((parsed as Record<string, unknown>).last_login_at, undefined);
   });
 });
 

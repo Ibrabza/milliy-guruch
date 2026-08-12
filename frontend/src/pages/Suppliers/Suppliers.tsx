@@ -35,6 +35,10 @@ function Suppliers() {
   const [deleting, setDeleting] = useState<SupplierBalance | null>(null);
 
   const canManage = auth.isRoot;
+  // Who we buy from is purchasing information, and the number is the whole of
+  // it — a name without a way to reach it goes nowhere.
+  const canSeePhone = auth.canSeePurchasing;
+  const columnCount = 4 + (canSeePhone ? 1 : 0) + (canManage ? 1 : 0);
 
   useEffect(() => {
     void suppliers.load();
@@ -68,7 +72,7 @@ function Suppliers() {
         <thead>
           <tr>
             <Th>Название</Th>
-            <Th>Телефон</Th>
+            {canSeePhone && <Th>Телефон</Th>}
             <Th numeric>Поставок на</Th>
             <Th numeric>Оплачено</Th>
             <Th numeric>Долг</Th>
@@ -77,7 +81,7 @@ function Suppliers() {
         </thead>
         <tbody>
           {suppliers.rows.length === 0 ? (
-            <EmptyRow colSpan={canManage ? 6 : 5}>
+            <EmptyRow colSpan={columnCount}>
               {suppliers.loading ? 'Загрузка…' : 'Поставщиков пока нет.'}
             </EmptyRow>
           ) : (
@@ -87,7 +91,7 @@ function Suppliers() {
                 onClick={() => void navigate(routes.supplier(supplier.id))}
               >
                 <Td name>{supplier.name}</Td>
-                <Td>{supplier.phone}</Td>
+                {canSeePhone && <Td>{supplier.phone}</Td>}
                 <Td numeric>{formatMoney(supplier.totalToPay)}</Td>
                 <Td numeric tone="paid">
                   {formatMoney(supplier.totalPaid)}

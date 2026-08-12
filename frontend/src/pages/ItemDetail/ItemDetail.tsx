@@ -30,6 +30,7 @@ function ItemDetail() {
   const [deletingIncome, setDeletingIncome] = useState<Income | null>(null);
 
   const canManage = auth.isRoot;
+  const canSeeCost = auth.canSeePurchasing;
   const item = warehouse.itemById(itemId);
 
   if (!item) {
@@ -68,10 +69,15 @@ function ItemDetail() {
                 </Button>
               </>
             )}
-            <Button type="primary" onClick={() => void navigate(routes.addIncome(item.id))}>
-              <Icon glyph={LuPlus} size={16} strokeWidth={2} />
-              Добавить приход
-            </Button>
+            {/* Absent rather than disabled: the form behind it opens by asking
+                what the delivery cost, which is the figure this viewer is not
+                shown. */}
+            {canSeeCost && (
+              <Button type="primary" onClick={() => void navigate(routes.addIncome(item.id))}>
+                <Icon glyph={LuPlus} size={16} strokeWidth={2} />
+                Добавить приход
+              </Button>
+            )}
           </>
         }
         subtitle={
@@ -79,48 +85,64 @@ function ItemDetail() {
         }
       />
 
-      <div className={styles.stats}>
+      {/* Two of these four are the delivery price and what it multiplies out
+          to, so a viewer without the purchasing permission sees the stock
+          figures alone — and the grid narrows to match rather than leaving two
+          quarter-width cards against empty space. */}
+      <div className={[styles.stats, canSeeCost ? '' : styles.statsShort].filter(Boolean).join(' ')}>
         <StatCard kicker="Текущий запас" value={formatQty(item.quantity, item.unit)} />
         <StatCard kicker="Минимальный порог" value={formatQty(item.minQty, item.unit)} />
-        <StatCard kicker="Цена / ед." value={formatMoney(item.price)} />
-        <StatCard kicker="Общая стоимость" value={formatMoney(itemTotalValue(item))} />
+        {canSeeCost && <StatCard kicker="Цена / ед." value={formatMoney(item.price)} />}
+        {canSeeCost && (
+          <StatCard kicker="Общая стоимость" value={formatMoney(itemTotalValue(item))} />
+        )}
       </div>
 
-      <SectionTitle>История прихода</SectionTitle>
-      {incomes.length === 0 ? (
-        <p className={styles.empty}>Приходов пока не было.</p>
-      ) : (
-        <Table>
-          <thead>
-            <tr>
-              <Th>Дата</Th>
-              <Th numeric>Получено</Th>
-              <Th numeric>Цена / ед.</Th>
-              <Th numeric>Оплачено всего</Th>
-              {canManage && <ActionsHeader />}
-            </tr>
-          </thead>
-          <tbody>
-            {incomes.map((income) => (
-              <Row key={income.id}>
-                <Td>{formatDate(income.date)}</Td>
-                <Td numeric>{formatQty(income.qty, item.unit)}</Td>
-                <Td numeric>{formatMoney(income.price)}</Td>
-                <Td numeric>{formatMoney(income.qty * income.price)}</Td>
-                {canManage && (
-                  <ActionsCell>
-                    <RowActions
-                      subject="приход"
-                      onEdit={() => setEditingIncome(income)}
-                      onDelete={() => setDeletingIncome(income)}
-                    />
-                  </ActionsCell>
-                )}
-              </Row>
-            ))}
-          </tbody>
-        </Table>
-      )}
+      {/* The whole section, not two of its columns. What a delivery cost and
+          what was paid for it are half of this table; the date and quantity
+          left over are a record of purchasing that somebody who may not see
+          purchasing has no use for. */}
+      {canSeeCost &&
+        (incomes.length === 0 ? (
+          <>
+            <SectionTitle>История прихода</SectionTitle>
+            <p className={styles.empty}>Приходов пока не было.</p>
+          </>
+        ) : (
+          <>
+            <SectionTitle>История прихода</SectionTitle>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Дата</Th>
+                  <Th numeric>Получено</Th>
+                  <Th numeric>Цена / ед.</Th>
+                  <Th numeric>Оплачено всего</Th>
+                  {canManage && <ActionsHeader />}
+                </tr>
+              </thead>
+              <tbody>
+                {incomes.map((income) => (
+                  <Row key={income.id}>
+                    <Td>{formatDate(income.date)}</Td>
+                    <Td numeric>{formatQty(income.qty, item.unit)}</Td>
+                    <Td numeric>{formatMoney(income.price)}</Td>
+                    <Td numeric>{formatMoney(income.qty * income.price)}</Td>
+                    {canManage && (
+                      <ActionsCell>
+                        <RowActions
+                          subject="приход"
+                          onEdit={() => setEditingIncome(income)}
+                          onDelete={() => setDeletingIncome(income)}
+                        />
+                      </ActionsCell>
+                    )}
+                  </Row>
+                ))}
+              </tbody>
+            </Table>
+          </>
+        ))}
 
       {editOpen && <EditItemDialog item={item} onClose={() => setEditOpen(false)} />}
 

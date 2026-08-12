@@ -47,6 +47,31 @@ export class AuthStore {
     return this.user !== null && this.user.is_root && this.user.role === 'root_admin';
   }
 
+  /**
+   * Whether this user may see the buying side of the business: what goods cost
+   * us, and who we buy them from.
+   *
+   * A different question from `isRoot` above, which asks what someone may
+   * *change*. This one is about what they may *know* — an accountant records
+   * sales and payments all day without ever needing the margin on a sack of
+   * rice or a supplier's mobile number, and those are the two facts a person
+   * needs in order to take the business elsewhere.
+   *
+   * It reads `isRoot` today because that is the line drawn: only root sees it.
+   * Kept as its own name rather than spelling `isRoot` at each site so the two
+   * rules can part company later without hunting for which of the checks meant
+   * "may edit" and which meant "may see".
+   *
+   * **This hides, it does not protect.** `GET /api/wholesale` still returns
+   * every item's price and `GET /wholesale/suppliers` still returns every
+   * phone number, to whoever is signed in — so anybody who opens the network
+   * tab reads both. Making this a real restriction means withholding the
+   * fields server-side.
+   */
+  get canSeePurchasing(): boolean {
+    return this.isRoot;
+  }
+
   /** What the sidebar shows. Falls back to the address if no name is set. */
   get displayName(): string {
     if (!this.user) return '';

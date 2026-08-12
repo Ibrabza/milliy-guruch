@@ -363,7 +363,7 @@ The same data as a real `.xlsx`. Same query parameters, same validation.
 ```
 Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
 Content-Disposition: attachment; filename="report.xlsx";
-                     filename*=UTF-8''%D0%9F%D1%80%D0%BE%D0%B4%D0%B0%D0%B6%D0%B8_...
+                     filename*=UTF-8''<client name>-<from>_<to>.xlsx  (percent-encoded)
 ```
 
 Sheet layout — `Дата | Товар | Ед. | Цена | Количество | Сумма`, with a bold

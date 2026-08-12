@@ -225,7 +225,7 @@ stale copy from login time.
 ## Users
 
 There is no public registration. Accounts are created by a `root_admin`, or by
-`npm run create-admin` for the very first one.
+`npm run create-user` on the server — see below.
 
 ### `GET /api/users` — root_admin
 
@@ -241,29 +241,50 @@ Query: `include_inactive=true` to include deactivated accounts (default
 
 > Not paginated, unlike `/api/warehouses`. See [Known inconsistencies](#known-inconsistencies).
 
-### `POST /api/users` — root_admin
+### `POST /api/users` — **removed**
+
+Accounts cannot be created over the API. The endpoint answers `403` with a
+message naming the command instead:
 
 ```json
-{ "email": "clerk@example.com", "full_name": "Clerk",
-  "password": "a-long-enough-password", "role": "accountant" }
+{ "error": { "code": "forbidden",
+             "message": "Accounts cannot be created over the API. Run `npm run create-user` on the server…" } }
 ```
 
-`201` → `{ "user": { … } }`.
+**Why.** Minting an account is the one operation that creates a *new* way in. An
+endpoint for it means a stolen `root_admin` session can leave a permanent back
+door behind — one that survives the password change, the session purge and the
+audit that follows. Everything else that session can do is visible in the data
+and reversible; a new account is neither, because nobody knows to look for it.
 
-`role` is required — there is no default, because the other option is
-`root_admin`. Passwords are minimum **12 characters**, with no composition
-rules: length is what costs an attacker work, while "must contain a symbol"
-produces `Password1!`.
+Accounts are created on the server:
 
-`is_root` is optional and defaults from the role: `true` for a `root_admin`,
-`false` for an `accountant`. Send it explicitly to create an administrator
-without the permission to edit and delete records.
+```bash
+docker compose exec -it api npm run create-user
+```
 
-| Status | When |
-| --- | --- |
-| 400 | Bad email, name, role, a password under 12 characters, or `is_root: true` on an `accountant` |
-| 403 | Caller is not a `root_admin` |
-| 409 | `field: "email"` — already taken |
+It prompts for full name, email, password (hidden, entered twice) and role, and
+for a `root_admin` it asks whether they may edit and delete existing records.
+Non-interactively:
+
+```bash
+docker compose exec \
+  -e USER_EMAIL=clerk@example.com \
+  -e USER_NAME='Nodira Karimova' \
+  -e USER_PASSWORD='at-least-12-chars' \
+  -e USER_ROLE=accountant \
+  api npm run create-user
+```
+
+`USER_IS_ROOT=false` with `USER_ROLE=root_admin` creates an administrator who
+manages users and the catalogue but may not rewrite posted records.
+`npm run create-admin` still works and still means a full `root_admin`.
+
+> **What this does not cover.** Changing a role, granting `is_root`, deactivating
+> an account and resetting a password are all still `PATCH`/`POST` over the API
+> for an existing `root_admin`. A stolen session can therefore still promote an
+> accountant or reset their password — it just cannot create an account nobody
+> is watching. Move those to the CLI too if that gap matters to you.
 
 ### `GET /api/users/:id` — root_admin
 

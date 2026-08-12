@@ -9,8 +9,9 @@
     "dev": "node --watch src/server.ts",
     "typecheck": "tsc --noEmit",
     "db:migrate": "node src/db/migrate.ts",
-    "create-admin": "node scripts/create-admin.ts",
-    "test": "NODE_ENV=test node --test --test-concurrency=1 \"tests/*.test.ts\""
+    "create-admin": "FORCE_ROLE=root_admin node scripts/create-user.ts",
+    "test": "NODE_ENV=test node --test --test-concurrency=1 \"tests/*.test.ts\"",
+    "create-user": "node scripts/create-user.ts"
   },
   "keywords": [
     "express",

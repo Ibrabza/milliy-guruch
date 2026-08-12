@@ -51,7 +51,11 @@ const Routing = observer(function Routing() {
 
         <Route path="warehouse" element={<Warehouse />} />
         <Route path="warehouse/items/:itemId" element={<ItemDetail />} />
-        <Route path="warehouse/income" element={<AddIncome />} />
+        {/* Recording a delivery is entering what it cost, so the page does not
+            exist for anyone who may not see that. Removed from the table rather
+            than guarded inside the component: with no route to match, the
+            catch-all below sends a typed or bookmarked URL back to Склад. */}
+        {auth.canSeePurchasing && <Route path="warehouse/income" element={<AddIncome />} />}
 
         <Route path="sales" element={<Sales />} />
         {/* `sales/new` wins over `sales/:saleId`: React Router ranks the

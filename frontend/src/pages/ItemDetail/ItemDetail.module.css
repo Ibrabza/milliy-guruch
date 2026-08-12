@@ -9,6 +9,14 @@
     margin: 16px 0 36px;
 }
 
+/* Without the two cost cards there are only the stock figures left, and two
+   cards spread across a quarter of the page each would read as a grid with
+   something missing from it. */
+.statsShort {
+    grid-template-columns: repeat(2, 1fr);
+    max-width: 520px;
+}
+
 @media (max-width: 900px) {
     .stats {
         grid-template-columns: repeat(2, 1fr);

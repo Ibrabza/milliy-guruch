@@ -97,7 +97,7 @@ Generated from the live route table.
 | POST | `/api/auth/logout` | session |
 | GET | `/api/auth/me` | session |
 | GET | `/api/users`, `/api/users/:id` | root_admin |
-| POST | `/api/users` | root_admin |
+| ~~POST~~ | `/api/users` | **removed** — accounts are created on the server with `npm run create-user` |
 | PATCH | `/api/users/:id` | root_admin |
 | POST | `/api/users/:id/password` | session (own) / root_admin (anyone) |
 | GET | `/api/wholesale` | session |

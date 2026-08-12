@@ -3,6 +3,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import type TestAgent from 'supertest/lib/agent.js';
 
 import { query } from '../src/db/pool.ts';
+import { createUser } from '../src/services/userService.ts';
 import { closeDatabase, countSessions, createTestUser, loginAs, resetDatabase } from './helpers.ts';
 
 after(closeDatabase);
@@ -127,29 +128,31 @@ describe('the permission on the users table', () => {
     assert.equal(response.body.user.password_hash, undefined);
   });
 
+  /**
+   * Creation is a CLI operation now (scripts/create-user.ts), so these go
+   * through the service the CLI calls rather than an endpoint. The rules are
+   * unchanged; only the door is.
+   */
   it('defaults from the role when a user is created', async () => {
-    const created = await root.post('/api/users').send({
+    const admin = await createUser({
       email: 'defaults@example.com',
       full_name: 'Defaults',
       password: 'correct-horse-battery-staple',
       role: 'root_admin',
     });
+    assert.equal(admin.is_root, true);
 
-    assert.equal(created.status, 201);
-    assert.equal(created.body.user.is_root, true);
-
-    const clerk = await root.post('/api/users').send({
+    const clerk = await createUser({
       email: 'clerk-defaults@example.com',
       full_name: 'Clerk',
       password: 'correct-horse-battery-staple',
       role: 'accountant',
     });
-
-    assert.equal(clerk.body.user.is_root, false);
+    assert.equal(clerk.is_root, false);
   });
 
   it('can be withheld from a new administrator', async () => {
-    const created = await root.post('/api/users').send({
+    const created = await createUser({
       email: 'limited@example.com',
       full_name: 'Limited',
       password: 'correct-horse-battery-staple',
@@ -157,20 +160,31 @@ describe('the permission on the users table', () => {
       is_root: false,
     });
 
-    assert.equal(created.status, 201);
-    assert.equal(created.body.user.is_root, false);
+    assert.equal(created.is_root, false);
   });
 
   it('cannot be granted to an accountant', async () => {
-    const created = await root.post('/api/users').send({
-      email: 'impossible@example.com',
-      full_name: 'Impossible',
+    await assert.rejects(
+      createUser({
+        email: 'impossible@example.com',
+        full_name: 'Impossible',
+        password: 'correct-horse-battery-staple',
+        role: 'accountant',
+        is_root: true,
+      }),
+      /root_admin/,
+    );
+  });
+
+  it('cannot be created over the API at all', async () => {
+    const response = await root.post('/api/users').send({
+      email: 'via-http@example.com',
+      full_name: 'Nope',
       password: 'correct-horse-battery-staple',
-      role: 'accountant',
-      is_root: true,
+      role: 'root_admin',
     });
 
-    assert.equal(created.status, 400);
+    assert.equal(response.status, 403, 'accounts are minted on the server, not over HTTP');
   });
 
   it('is granted and revoked by PATCH, and revocation ends their sessions', async () => {

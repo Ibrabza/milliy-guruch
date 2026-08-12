@@ -43,20 +43,6 @@ export async function getUser(req: Request<IdParams>, res: Response): Promise<vo
   res.json({ user });
 }
 
-/**
- * POST /api/users  (root_admin)
- *
- * The only way an account comes into existence over HTTP. There is deliberately
- * no public registration endpoint -- this is an internal tool, and every
- * operator is onboarded by an administrator.
- */
-export async function createUser(
-  req: Request<ParamsDictionary, unknown, CreateUserInput>,
-  res: Response,
-): Promise<void> {
-  const user = await userService.createUser(req.body);
-  res.status(201).json({ user });
-}
 
 /**
  * PATCH /api/users/:id  (root_admin)

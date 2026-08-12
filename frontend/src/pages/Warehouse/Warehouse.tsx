@@ -32,6 +32,13 @@ function Warehouse() {
   const [deleting, setDeleting] = useState<Item | null>(null);
 
   const canManage = auth.isRoot;
+  // What a delivery cost, and everything derived from it. Withheld together:
+  // «Общая стоимость» is the quantity times that price, so leaving it while
+  // hiding the price would publish the price by division.
+  const canSeeCost = auth.canSeePurchasing;
+  // Товар, Тип, Количество, then whatever the viewer is allowed to see. Counted
+  // here so the empty row spans the table it is actually in.
+  const columnCount = 3 + (canSeeCost ? 2 : 0) + (canManage ? 1 : 0);
 
   return (
     <>
@@ -43,10 +50,15 @@ function Warehouse() {
               <Icon glyph={LuPlus} size={16} strokeWidth={2} />
               Добавить товар
             </Button>
-            <Button type="primary" onClick={() => void navigate(routes.addIncome())}>
-              <Icon glyph={LuPlus} size={16} strokeWidth={2} />
-              Добавить приход
-            </Button>
+            {/* Recording a delivery means typing what it cost, so the button is
+                absent for anyone who may not see that figure — the form behind
+                it would be asking for the one thing they are not shown. */}
+            {canSeeCost && (
+              <Button type="primary" onClick={() => void navigate(routes.addIncome())}>
+                <Icon glyph={LuPlus} size={16} strokeWidth={2} />
+                Добавить приход
+              </Button>
+            )}
           </>
         }
       />
@@ -55,10 +67,12 @@ function Warehouse() {
           is counted at its own price — what the last delivery of it cost — so
           this is what the shelves are worth, not what they will fetch. */}
       <div className={styles.stats}>
-        <StatCard
-          kicker="Общая стоимость склада"
-          value={formatMoney(warehouse.totalValue)}
-        />
+        {canSeeCost && (
+          <StatCard
+            kicker="Общая стоимость склада"
+            value={formatMoney(warehouse.totalValue)}
+          />
+        )}
         <StatCard kicker="Позиций" value={String(warehouse.itemCount)} />
       </div>
 
@@ -86,14 +100,14 @@ function Warehouse() {
             <Th>Товар</Th>
             <Th>Тип</Th>
             <Th numeric>Количество</Th>
-            <Th numeric>Цена / ед.</Th>
-            <Th numeric>Общая стоимость</Th>
+            {canSeeCost && <Th numeric>Цена / ед.</Th>}
+            {canSeeCost && <Th numeric>Общая стоимость</Th>}
             {canManage && <ActionsHeader />}
           </tr>
         </thead>
         <tbody>
           {warehouse.sortedItems.length === 0 ? (
-            <EmptyRow colSpan={canManage ? 6 : 5}>Товаров пока нет.</EmptyRow>
+            <EmptyRow colSpan={columnCount}>Товаров пока нет.</EmptyRow>
           ) : (
             warehouse.sortedItems.map((item) => (
               <Row key={item.id} onClick={() => void navigate(routes.item(item.id))}>
@@ -102,8 +116,8 @@ function Warehouse() {
                   <Tag>{warehouse.typeName(item.typeId)}</Tag>
                 </Td>
                 <Td numeric>{formatQty(item.quantity, item.unit)}</Td>
-                <Td numeric>{formatMoney(item.price)}</Td>
-                <Td numeric>{formatMoney(itemTotalValue(item))}</Td>
+                {canSeeCost && <Td numeric>{formatMoney(item.price)}</Td>}
+                {canSeeCost && <Td numeric>{formatMoney(itemTotalValue(item))}</Td>}
                 {canManage && (
                   <ActionsCell>
                     <RowActions

@@ -417,9 +417,13 @@ describe('downloading the document', () => {
       disposition.includes("filename*=UTF-8''"),
       'the Cyrillic name needs the RFC 5987 form',
     );
+    // Derived from the function rather than hardcoded a second time. The
+    // literal spelling of the filename is pinned once, in the unit test above;
+    // repeating it here is how this assertion came to disagree with it when the
+    // format changed.
     assert.ok(
-      disposition.includes(encodeURIComponent('Продажи_Джавлон Ака')),
-      'and it should name the client',
+      disposition.includes(encodeURIComponent('Джавлон Ака')),
+      `the header should name the client, got: ${disposition}`,
     );
 
     const body = response.body as Buffer;
