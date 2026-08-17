@@ -1,6 +1,8 @@
 import type {
   AppSettings,
   Client,
+  ClientImportReport,
+  ClientPaymentImportReport,
   CreateClientInput,
   CreateIncomeInput,
   CreateItemInput,
@@ -15,11 +17,13 @@ import type {
   ItemType,
   Payment,
   Sale,
+  SalesImportReport,
   SalesReport,
   SalesReportRange,
   Snapshot,
   Supplier,
   SupplierDetail,
+  SupplierImportReport,
   SupplierPayment,
   SupplierSummary,
   UpdateClientInput,
@@ -158,6 +162,36 @@ export interface Repository {
 
   /** What the client bought over the period, one row per sale line. */
   loadClientReport(clientId: Id, range: SalesReportRange): Promise<SalesReport>;
+
+  /* ── Excel imports ──────────────────────────────────────────────────────
+     Six uploads, one mechanic: the body is the file's own bytes, and every one
+     of them takes `dryRun`. Preview then confirm is not politeness here —
+     running an import twice doubles every figure it carries, and nothing
+     server-side can tell a re-upload from a second file covering a later
+     period.
+
+     All six need the root permission. The server answers `403` regardless, but
+     a control guaranteed to fail should not be on the screen.
+     ─────────────────────────────────────────────────────────────────────── */
+
+  /** Client balances. Writes opening figures onto the client, not sales. */
+  importClients(file: File, dryRun: boolean): Promise<ClientImportReport>;
+
+  /** Itemised sales history. Creates unknown clients and items as it goes. */
+  importSales(file: File, dryRun: boolean): Promise<SalesImportReport>;
+
+  /**
+   * The other half of a client history. Importing sales without these leaves
+   * every migrated client owing far more than they really do.
+   */
+  importClientPayments(file: File, dryRun: boolean): Promise<ClientPaymentImportReport>;
+
+  importSupplierBalances(file: File, dryRun: boolean): Promise<SupplierImportReport>;
+
+  /** Deliveries. Raises what a supplier is owed and moves no stock. */
+  importSupplies(file: File, dryRun: boolean): Promise<SupplierImportReport>;
+
+  importSupplierPayments(file: File, dryRun: boolean): Promise<SupplierImportReport>;
 
   /**
    * Where the `.xlsx` lives — a URL, not a request.

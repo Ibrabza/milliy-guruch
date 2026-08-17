@@ -54,6 +54,20 @@ export interface Client {
   id: Id;
   name: string;
   phone: string;
+  /**
+   * What this client had already traded and paid before the system knew them.
+   *
+   * A balance here is derived from documents, and a client migrated off a
+   * spreadsheet has none — so the Excel import records their history as an
+   * opening figure rather than inventing sales that never happened. Everything
+   * after the import is documents, as before.
+   *
+   * Both are zero for anybody entered at the counter, which is why every screen
+   * worked without them. `calc.ts` seeds its running totals from these: without
+   * that an imported client shows a balance of zero while genuinely owing.
+   */
+  openingTradeTotal: number;
+  openingPaid: number;
 }
 
 export interface SaleLine {
@@ -145,6 +159,96 @@ export interface SupplierDetail {
   incomes: Income[];
   payments: SupplierPaymentDetail[];
 }
+
+/* ── Excel imports ────────────────────────────────────────────────────────
+   Six uploads bringing a business off a spreadsheet. Three shapes of report
+   between them, because a balances file, a history file and a payments file
+   count different things — but each carries `rows`, keyed by the Excel row
+   number so somebody can go and look at the one that failed.
+
+   Two rules govern every one of them, and both belong on the screen rather
+   than in a comment:
+
+   1. **Preview first.** `dryRun` runs the whole thing down the same code path
+      and throws the transaction away, so its counts can be trusted.
+   2. **Running one twice doubles its figures.** Nothing distinguishes a
+      re-upload from a second file covering a later period — the server cannot
+      tell, and neither can we.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+/** Every report row says which line of the file it is and how it went. */
+export interface ImportRowBase {
+  /** 1-based, header included — the number Excel itself shows. */
+  row: number;
+  outcome: 'created' | 'updated' | 'imported' | 'skipped';
+  /** Why the row could not be used. */
+  error?: string;
+  /** It was used, but something did not add up. Worth showing. */
+  warning?: string;
+}
+
+/** `POST /wholesale/clients/import` — one row per client, with their balance. */
+export interface ClientImportReport {
+  dryRun: boolean;
+  created: number;
+  updated: number;
+  skipped: number;
+  rows: (ImportRowBase & { name: string; phone: string })[];
+}
+
+/** `POST /wholesale/sales/import` — itemised history. Rows sharing a client
+ *  and a date become one sale. */
+export interface SalesImportReport {
+  dryRun: boolean;
+  salesCreated: number;
+  linesImported: number;
+  skipped: number;
+  /**
+   * Names the file invented. The most useful thing in the report: a
+   * misspelling becomes a new client or a new item, and the preview is where
+   * somebody spots «Рис Лазир» beside the «Рис Лазер» they already have.
+   */
+  clientsCreated: string[];
+  itemsCreated: string[];
+  /** What the file added to clients' debt. */
+  totalValue: number;
+  rows: (ImportRowBase & { date: string; clientName: string; itemName: string })[];
+}
+
+/** `POST /wholesale/payments/import` — the other half of a client history. */
+export interface ClientPaymentImportReport {
+  dryRun: boolean;
+  paymentsCreated: number;
+  imported: number;
+  skipped: number;
+  clientsCreated: string[];
+  /** What came off clients' debt. */
+  totalValue: number;
+  rows: (ImportRowBase & { date: string; clientName: string; amount: number })[];
+}
+
+/** All three supplier-side uploads answer in this one shape. */
+export interface SupplierImportReport {
+  dryRun: boolean;
+  suppliersCreated: string[];
+  suppliersUpdated: number;
+  imported: number;
+  skipped: number;
+  /** Receipts for a delivery file, payments for a payment file. */
+  documentsCreated: number;
+  /** Only a delivery import invents items. Empty for the other two. */
+  itemsCreated: string[];
+  totalValue: number;
+  /** `detail` is a phone, an item name or an amount, depending on the file. */
+  rows: (ImportRowBase & { supplierName: string; detail: string })[];
+}
+
+/** Whatever a given upload answers with. Narrowed by whoever asked. */
+export type ImportReport =
+  | ClientImportReport
+  | SalesImportReport
+  | ClientPaymentImportReport
+  | SupplierImportReport;
 
 /* ── the client statement ─────────────────────────────────────────────────
    What one client bought over a period: the document the counter sends when

@@ -354,13 +354,25 @@ export async function listSupplierPayments(): Promise<SupplierPayment[]> {
 }
 
 export async function listClients(): Promise<Client[]> {
-  const { rows } = await query<{ id: string; name: string; phone: string | null }>(
-    `SELECT id, name, phone
+  const { rows } = await query<{
+    id: string;
+    name: string;
+    phone: string | null;
+    opening_trade_total: string;
+    opening_paid: string;
+  }>(
+    `SELECT id, name, phone, opening_trade_total, opening_paid
        FROM customers
       WHERE deleted_at IS NULL
       ORDER BY lower(name)`,
   );
-  return rows.map((row) => ({ id: row.id, name: row.name, phone: row.phone ?? '' }));
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    phone: row.phone ?? '',
+    openingTradeTotal: toNumber(row.opening_trade_total),
+    openingPaid: toNumber(row.opening_paid),
+  }));
 }
 
 /**
@@ -566,13 +578,28 @@ export async function createIncome(
 export async function createClient(input: CreateClientInput): Promise<Client> {
   return withTransaction(async (tx) => {
     const code = await nextCustomerCode(tx);
-    const { rows } = await tx.query<{ id: string; name: string; phone: string | null }>(
+    const { rows } = await tx.query<{
+      id: string;
+      name: string;
+      phone: string | null;
+      opening_trade_total: string;
+      opening_paid: string;
+    }>(
       `INSERT INTO customers (code, name, phone) VALUES ($1, $2, $3)
-       RETURNING id, name, phone`,
+       RETURNING id, name, phone, opening_trade_total, opening_paid`,
       [code, input.name, input.phone],
     );
     const created = first(rows, 'client');
-    return { id: created.id, name: created.name, phone: created.phone ?? '' };
+    return {
+      id: created.id,
+      name: created.name,
+      phone: created.phone ?? '',
+      // Read back rather than hardcoded to 0. They are 0 by column default, and
+      // a literal here would be a second statement of that fact -- one that
+      // would quietly start lying if the default ever changed.
+      openingTradeTotal: toNumber(created.opening_trade_total),
+      openingPaid: toNumber(created.opening_paid),
+    };
   });
 }
 
@@ -1105,16 +1132,28 @@ export async function updateClient(id: string, input: UpdateClientInput): Promis
 
   if (sets.length === 0) throw badRequest('Нечего обновлять');
 
-  const { rows } = await query<{ id: string; name: string; phone: string | null }>(
+  const { rows } = await query<{
+    id: string;
+    name: string;
+    phone: string | null;
+    opening_trade_total: string;
+    opening_paid: string;
+  }>(
     `UPDATE customers SET ${sets.join(', ')}
       WHERE id = $1 AND deleted_at IS NULL
-      RETURNING id, name, phone`,
+      RETURNING id, name, phone, opening_trade_total, opening_paid`,
     values,
   );
 
   if (rows.length === 0) throw notFound('Клиент не найден');
   const updated = first(rows, 'client');
-  return { id: updated.id, name: updated.name, phone: updated.phone ?? '' };
+  return {
+    id: updated.id,
+    name: updated.name,
+    phone: updated.phone ?? '',
+    openingTradeTotal: toNumber(updated.opening_trade_total),
+    openingPaid: toNumber(updated.opening_paid),
+  };
 }
 
 /**
@@ -1187,12 +1226,22 @@ export async function updateIncome(
     const newPrice = input.price === undefined ? new Decimal(existing.unit_cost) : new Decimal(input.price);
     const newDate = input.date ?? toIsoDate(existing.received_at);
 
-    await postCorrection(tx, {
-      warehouseId: existing.warehouse_id,
-      userId,
-      reason: `Коррекция поступления №${existing.receipt_id}`,
-      deltas: new Map([[existing.product_id, newQty.minus(oldQty)]]),
-    });
+    // Same rule as deleteIncome: correct stock only for a delivery that moved
+    // it. Editing an imported delivery changes what is owed and nothing else.
+    const moved = await tx.query(
+      `SELECT 1 FROM stock_movements
+        WHERE ref_type = 'goods_receipt' AND ref_line_id = $1 LIMIT 1`,
+      [existing.line_id],
+    );
+
+    if ((moved.rowCount ?? 0) > 0) {
+      await postCorrection(tx, {
+        warehouseId: existing.warehouse_id,
+        userId,
+        reason: `Коррекция поступления №${existing.receipt_id}`,
+        deltas: new Map([[existing.product_id, newQty.minus(oldQty)]]),
+      });
+    }
 
     await tx.query(
       `UPDATE goods_receipt_lines SET quantity = $2, unit_cost = $3 WHERE id = $1`,
@@ -1258,12 +1307,27 @@ export async function deleteIncome(id: string, userId: string): Promise<{ item: 
   return withTransaction(async (tx) => {
     const existing = await loadIncome(tx, id);
 
-    await postCorrection(tx, {
-      warehouseId: existing.warehouse_id,
-      userId,
-      reason: `Удаление поступления №${existing.receipt_id}`,
-      deltas: new Map([[existing.product_id, new Decimal(existing.quantity).negated()]]),
-    });
+    // Only take goods back off the shelf if this delivery ever put them there.
+    //
+    // An imported delivery (0022) has no stock movements: the goods arrived
+    // before this system existed and the shelves already count them. Reversing
+    // it unconditionally would remove inventory that is physically present --
+    // the mirror of the bug deleteSale had, and worse here, because nothing
+    // stops a stock level being wrong in this direction until somebody counts.
+    const moved = await tx.query(
+      `SELECT 1 FROM stock_movements
+        WHERE ref_type = 'goods_receipt' AND ref_line_id = $1 LIMIT 1`,
+      [existing.line_id],
+    );
+
+    if ((moved.rowCount ?? 0) > 0) {
+      await postCorrection(tx, {
+        warehouseId: existing.warehouse_id,
+        userId,
+        reason: `Удаление поступления №${existing.receipt_id}`,
+        deltas: new Map([[existing.product_id, new Decimal(existing.quantity).negated()]]),
+      });
+    }
 
     await tx.query(
       `UPDATE goods_receipt_lines SET voided_at = now(), voided_by = $2 WHERE id = $1`,
@@ -1405,12 +1469,17 @@ export async function updateSale(
         deltas.set(productId, sold.minus(nowSold));
       }
 
-      await postCorrection(tx, {
-        warehouseId: order.warehouse_id,
-        userId,
-        reason: `Коррекция продажи №${order.id}`,
-        deltas,
-      });
+      // Same rule as deleteSale: correct stock only for a sale that moved it.
+      // An imported sale (0021) has no shipment and took nothing off the shelf,
+      // so editing its quantities is a change to what is owed and nothing else.
+      if (shipmentId !== null) {
+        await postCorrection(tx, {
+          warehouseId: order.warehouse_id,
+          userId,
+          reason: `Коррекция продажи №${order.id}`,
+          deltas,
+        });
+      }
 
       // Children first: shipment_lines point at sales_order_lines ON DELETE
       // RESTRICT, and the trigger on them is what keeps shipped_quantity in
@@ -1519,16 +1588,29 @@ export async function updateSale(
  */
 export async function deleteSale(id: string, userId: string): Promise<{ items: Item[] }> {
   return withTransaction(async (tx) => {
-    const { order, lines } = await loadSale(tx, id);
+    const { order, lines, shipmentId } = await loadSale(tx, id);
 
-    await postCorrection(tx, {
-      warehouseId: order.warehouse_id,
-      userId,
-      reason: `Удаление продажи №${order.id}`,
-      deltas: quantitiesByProduct(
-        lines.map((line) => ({ productId: line.product_id, qty: new Decimal(line.quantity) })),
-      ),
-    });
+    // Only put goods back if goods ever came off the shelf.
+    //
+    // A sale imported from a spreadsheet (0021) has no shipment: it records
+    // money owed for goods that left before this system existed, and it moved
+    // no stock when it was created. Reversing it unconditionally would credit
+    // the warehouse with inventory that never left it -- inventing stock, which
+    // is the one direction of error the whole ledger design exists to prevent.
+    //
+    // The test is the shipment rather than `imported_at`, because a shipment is
+    // the thing that actually moves stock; anything without one moved none,
+    // whatever the reason.
+    if (shipmentId !== null) {
+      await postCorrection(tx, {
+        warehouseId: order.warehouse_id,
+        userId,
+        reason: `Удаление продажи №${order.id}`,
+        deltas: quantitiesByProduct(
+          lines.map((line) => ({ productId: line.product_id, qty: new Decimal(line.quantity) })),
+        ),
+      });
+    }
 
     await tx.query(`DELETE FROM customer_payments WHERE sales_order_id = $1`, [order.id]);
 
@@ -1725,9 +1807,12 @@ export async function supplierBalances(): Promise<{
     total_to_pay: string;
     total_paid: string;
   }>(
+    // The opening figures are added to the derived ones rather than replacing
+    // them: a supplier can have both a history imported from the old books and
+    // deliveries recorded here since. See 0022.
     `SELECT s.id, s.name, s.phone,
-            COALESCE(due.total, 0)  AS total_to_pay,
-            COALESCE(paid.total, 0) AS total_paid
+            s.opening_trade_total + COALESCE(due.total, 0)  AS total_to_pay,
+            s.opening_paid        + COALESCE(paid.total, 0) AS total_paid
        FROM suppliers s
        LEFT JOIN LATERAL (
             SELECT SUM(l.line_total) AS total

@@ -1,11 +1,12 @@
 import { observer } from 'mobx-react-lite';
 import { useState } from 'react';
-import { LuPlus } from 'react-icons/lu';
+import { LuPlus, LuUpload } from 'react-icons/lu';
 import { useNavigate } from 'react-router';
 
 import AddClientDialog from '../../features/AddClientDialog/AddClientDialog.tsx';
 import ConfirmDeleteDialog from '../../features/ConfirmDeleteDialog/ConfirmDeleteDialog.tsx';
 import EditClientDialog from '../../features/EditClientDialog/EditClientDialog.tsx';
+import ImportDialog from '../../features/ImportDialog/ImportDialog.tsx';
 import type { Client } from '../../shared/api/types.ts';
 import { describeError } from '../../shared/lib/errors.ts';
 import { formatMoney, parseNumber } from '../../shared/lib/format.ts';
@@ -26,6 +27,7 @@ function Clients() {
   const { auth, clients } = useStore();
   const navigate = useNavigate();
   const [addOpen, setAddOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<Client | null>(null);
   const [deleting, setDeleting] = useState<Client | null>(null);
   // The typed cutline, kept as a string so a half-entered figure does not
@@ -63,10 +65,20 @@ function Clients() {
       <PageHeader
         title="Клиенты"
         actions={
-          <Button type="primary" onClick={() => setAddOpen(true)}>
-            <Icon glyph={LuPlus} size={16} strokeWidth={2} />
-            Добавить клиента
-          </Button>
+          <>
+            {/* Root only: every import endpoint answers 403 without the
+                permission, so the control is absent rather than disabled. */}
+            {canManage && (
+              <Button type="secondary" onClick={() => setImportOpen(true)}>
+                <Icon glyph={LuUpload} size={16} strokeWidth={2} />
+                Импорт из Excel
+              </Button>
+            )}
+            <Button type="primary" onClick={() => setAddOpen(true)}>
+              <Icon glyph={LuPlus} size={16} strokeWidth={2} />
+              Добавить клиента
+            </Button>
+          </>
         }
       />
 
@@ -177,6 +189,8 @@ function Clients() {
           )}
         </tbody>
       </Table>
+
+      {importOpen && <ImportDialog kinds={['clients']} onClose={() => setImportOpen(false)} />}
 
       {addOpen && <AddClientDialog onClose={() => setAddOpen(false)} />}
 

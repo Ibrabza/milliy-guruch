@@ -129,9 +129,16 @@ export class ClientsStore {
    * two can never be computed from different inputs and disagree.
    */
   ledgerFor(clientId: Id): ClientLedger {
+    const client = this.data.clientById(clientId);
     return allocateClientPayments(
       this.data.salesForClient(clientId),
       this.data.paymentsForClient(clientId),
+      // What they traded before the system knew them, if they arrived by
+      // import. Without this an imported client reads as owing nothing.
+      client && {
+        openingTradeTotal: client.openingTradeTotal,
+        openingPaid: client.openingPaid,
+      },
     );
   }
 

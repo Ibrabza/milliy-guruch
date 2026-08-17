@@ -5,6 +5,8 @@ import type { Repository } from '../shared/api/index.ts';
 import type {
   AppSettings,
   Client,
+  ClientImportReport,
+  ClientPaymentImportReport,
   CreateClientInput,
   CreateIncomeInput,
   CreateItemInput,
@@ -17,6 +19,7 @@ import type {
   ItemType,
   Payment,
   Sale,
+  SalesImportReport,
   SalesReport,
   SalesReportRange,
   Supplier,
@@ -86,8 +89,27 @@ export class DataStore {
     });
   }
 
+  /** The opening read. Holds the frame's placeholder up until it answers. */
   async load(): Promise<void> {
     this.loading = true;
+    await this.fetch();
+  }
+
+  /**
+   * Re-reads the snapshot with the screen left standing.
+   *
+   * For refreshing after something wrote more than this store can patch in —
+   * an Excel import, which creates an unknown number of clients, sales, items
+   * and payments at once. `load()` would be wrong here: it raises `loading`,
+   * and the layout swaps the whole page for «Загрузка…» while that is set,
+   * which unmounts the dialog that asked for the refresh before it can show
+   * what the import did.
+   */
+  async reload(): Promise<void> {
+    await this.fetch();
+  }
+
+  private async fetch(): Promise<void> {
     this.error = null;
     try {
       const snapshot = await this.repository.load();
@@ -340,6 +362,26 @@ export class DataStore {
     runInAction(() => {
       this.settings = settings;
     });
+  }
+
+  /* ── Excel imports ────────────────────────────────────────────────────────
+     Straight through to the repository, and deliberately not applied to the
+     local copy: an import writes an unknown number of clients, sales, items and
+     payments at once, and patching all of that in from a report would be a
+     second, weaker implementation of what `load()` already does exactly. The
+     caller re-reads the snapshot when the run was not a dry one.
+     ─────────────────────────────────────────────────────────────────────── */
+
+  importClients(file: File, dryRun: boolean): Promise<ClientImportReport> {
+    return this.repository.importClients(file, dryRun);
+  }
+
+  importSales(file: File, dryRun: boolean): Promise<SalesImportReport> {
+    return this.repository.importSales(file, dryRun);
+  }
+
+  importClientPayments(file: File, dryRun: boolean): Promise<ClientPaymentImportReport> {
+    return this.repository.importClientPayments(file, dryRun);
   }
 
   /* ── the client statement ────────────────────────────────────────────────

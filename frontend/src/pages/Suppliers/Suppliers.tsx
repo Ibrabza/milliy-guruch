@@ -1,11 +1,12 @@
 import { observer } from 'mobx-react-lite';
 import { useEffect, useState } from 'react';
-import { LuPlus } from 'react-icons/lu';
+import { LuPlus, LuUpload } from 'react-icons/lu';
 import { useNavigate } from 'react-router';
 
 import AddSupplierDialog from '../../features/AddSupplierDialog/AddSupplierDialog.tsx';
 import ConfirmDeleteDialog from '../../features/ConfirmDeleteDialog/ConfirmDeleteDialog.tsx';
 import EditSupplierDialog from '../../features/EditSupplierDialog/EditSupplierDialog.tsx';
+import ImportDialog from '../../features/ImportDialog/ImportDialog.tsx';
 import type { SupplierBalance } from '../../shared/api/types.ts';
 import { formatMoney } from '../../shared/lib/format.ts';
 import { routes } from '../../shared/lib/routes.ts';
@@ -31,6 +32,7 @@ function Suppliers() {
   const { auth, suppliers } = useStore();
   const navigate = useNavigate();
   const [addOpen, setAddOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<SupplierBalance | null>(null);
   const [deleting, setDeleting] = useState<SupplierBalance | null>(null);
 
@@ -51,10 +53,21 @@ function Suppliers() {
       <PageHeader
         title="Поставщики"
         actions={
-          <Button type="primary" onClick={() => setAddOpen(true)}>
-            <Icon glyph={LuPlus} size={16} strokeWidth={2} />
-            Добавить поставщика
-          </Button>
+          <>
+            {/* Three files on this side — balances, deliveries and payments —
+                behind one button, because they are three shapes of the same
+                errand and the dialog asks which. */}
+            {canManage && (
+              <Button type="secondary" onClick={() => setImportOpen(true)}>
+                <Icon glyph={LuUpload} size={16} strokeWidth={2} />
+                Импорт из Excel
+              </Button>
+            )}
+            <Button type="primary" onClick={() => setAddOpen(true)}>
+              <Icon glyph={LuPlus} size={16} strokeWidth={2} />
+              Добавить поставщика
+            </Button>
+          </>
         }
       />
 
@@ -115,6 +128,13 @@ function Suppliers() {
           )}
         </tbody>
       </Table>
+
+      {importOpen && (
+        <ImportDialog
+          kinds={['suppliers', 'supplierPayments', 'supplies']}
+          onClose={() => setImportOpen(false)}
+        />
+      )}
 
       {addOpen && <AddSupplierDialog onClose={() => setAddOpen(false)} />}
 

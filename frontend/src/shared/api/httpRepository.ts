@@ -4,6 +4,8 @@ import type { Repository } from './repository.ts';
 import type {
   AppSettings,
   Client,
+  ClientImportReport,
+  ClientPaymentImportReport,
   CreateClientInput,
   CreateIncomeInput,
   CreateItemInput,
@@ -18,11 +20,13 @@ import type {
   ItemType,
   Payment,
   Sale,
+  SalesImportReport,
   SalesReport,
   SalesReportRange,
   Snapshot,
   Supplier,
   SupplierDetail,
+  SupplierImportReport,
   SupplierPayment,
   SupplierSummary,
   UpdateClientInput,
@@ -219,6 +223,48 @@ export class HttpRepository implements Repository {
 
   async deleteSupplierPayment(paymentId: Id): Promise<void> {
     await http.delete(`/wholesale/supplier-payments/${paymentId}`);
+  }
+
+  /* ── Excel imports ────────────────────────────────────────────────────────
+     Six endpoints, one request. The body is the `File` itself — axios passes a
+     Blob straight through as the raw body, so the browser streams the bytes and
+     Express buffers them. No `FormData`, no boundary, no multipart parser on
+     either side.
+
+     `file.type` is empty for a file dragged from some file managers, hence the
+     fallback: the server sniffs the content anyway, but a request with no
+     Content-Type at all is one more thing between here and a 400.
+     ─────────────────────────────────────────────────────────────────────── */
+
+  private async upload<T>(path: string, file: File, dryRun: boolean): Promise<T> {
+    const response = await http.post<T>(`${path}?dryRun=${dryRun}`, file, {
+      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+    });
+    return response.data;
+  }
+
+  importClients(file: File, dryRun: boolean): Promise<ClientImportReport> {
+    return this.upload('/wholesale/clients/import', file, dryRun);
+  }
+
+  importSales(file: File, dryRun: boolean): Promise<SalesImportReport> {
+    return this.upload('/wholesale/sales/import', file, dryRun);
+  }
+
+  importClientPayments(file: File, dryRun: boolean): Promise<ClientPaymentImportReport> {
+    return this.upload('/wholesale/payments/import', file, dryRun);
+  }
+
+  importSupplierBalances(file: File, dryRun: boolean): Promise<SupplierImportReport> {
+    return this.upload('/wholesale/suppliers/import', file, dryRun);
+  }
+
+  importSupplies(file: File, dryRun: boolean): Promise<SupplierImportReport> {
+    return this.upload('/wholesale/incomes/import', file, dryRun);
+  }
+
+  importSupplierPayments(file: File, dryRun: boolean): Promise<SupplierImportReport> {
+    return this.upload('/wholesale/supplier-payments/import', file, dryRun);
   }
 
   /* ── the client statement ──────────────────────────────────────────────── */

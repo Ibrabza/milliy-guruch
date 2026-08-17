@@ -9,6 +9,7 @@ import type {
   Supplier,
   SupplierBalance,
   SupplierDetail,
+  SupplierImportReport,
   SupplierSummary,
   UpdateSupplierInput,
   UpdateSupplierPaymentInput,
@@ -174,6 +175,24 @@ export class SuppliersStore {
   async removePayment(paymentId: Id): Promise<void> {
     await this.repository.deleteSupplierPayment(paymentId);
     await this.refresh(this.detail?.supplier.id);
+  }
+
+  /* ── Excel imports ────────────────────────────────────────────────────────
+     Pass-throughs. Nothing is re-read here because a dry run must leave the
+     screen exactly as it found it, and only the caller knows which of the two
+     it just made — the dialog refreshes once the real run has been confirmed.
+     ─────────────────────────────────────────────────────────────────────── */
+
+  importBalances(file: File, dryRun: boolean): Promise<SupplierImportReport> {
+    return this.repository.importSupplierBalances(file, dryRun);
+  }
+
+  importSupplies(file: File, dryRun: boolean): Promise<SupplierImportReport> {
+    return this.repository.importSupplies(file, dryRun);
+  }
+
+  importPayments(file: File, dryRun: boolean): Promise<SupplierImportReport> {
+    return this.repository.importSupplierPayments(file, dryRun);
   }
 }
 

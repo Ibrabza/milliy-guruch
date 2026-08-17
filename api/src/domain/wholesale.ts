@@ -89,6 +89,23 @@ export interface Client {
   id: string;
   name: string;
   phone: string;
+  /**
+   * What this client had already traded and paid before this system, imported
+   * from the previous books. Zero for anybody created here.
+   *
+   * These exist because a balance in this schema is derived from documents, and
+   * a client migrated off a spreadsheet has none -- see
+   * migrations/0020_customer_opening_balances.sql.
+   *
+   * **The client must add them to its own arithmetic.** The frontend computes a
+   * client's debt in shared/lib/calc.ts from sales and payments alone; until it
+   * also adds `openingTradeTotal - openingPaid` to the loan and `openingPaid`
+   * to the paid figure, an imported client will show a balance of zero while
+   * genuinely owing money. That is a silently wrong number, so it is called out
+   * here, in the type, rather than only in the documentation.
+   */
+  openingTradeTotal: number;
+  openingPaid: number;
 }
 
 /**

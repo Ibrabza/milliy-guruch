@@ -6,7 +6,7 @@
 import type { Request, Response } from 'express';
 import type { ParamsDictionary } from 'express-serve-static-core';
 
-import { unauthorized } from '../errors.ts';
+import { badRequest, unauthorized } from '../errors.ts';
 import type {
   CreateClientInput,
   CreateIncomeInput,
@@ -26,7 +26,11 @@ import type {
   UpdateSupplierInput,
   UpdateSupplierPaymentInput,
 } from '../schemas/wholesale.ts';
+import type { ClientImportQuery } from '../schemas/clientImport.ts';
 import type { SalesReportQuery } from '../schemas/salesReport.ts';
+import * as clientImportService from '../services/clientImportService.ts';
+import * as salesImportService from '../services/salesImportService.ts';
+import * as supplierImportService from '../services/supplierImportService.ts';
 import * as salesReportService from '../services/salesReportService.ts';
 import { salesReportFilename, salesReportToXlsx } from '../services/salesReportXlsx.ts';
 import * as wholesaleService from '../services/wholesaleService.ts';
@@ -41,7 +45,10 @@ interface IdParams extends ParamsDictionary {
  * cannot know that, and defaulting to some system id would silently detach
  * documents from the person responsible for them.
  */
-function actorId(req: Request): string {
+// The `any` parameters are the same load-bearing choice requireRole makes:
+// this reads none of <P, ResBody, ReqBody, ReqQuery>, and fixing them to the
+// defaults would stop it accepting the handlers that have a parsed query.
+function actorId(req: Request<any, any, any, any>): string {
   if (!req.user) throw unauthorized();
   return req.user.id;
 }
@@ -363,4 +370,119 @@ export async function getClientReportXlsx(
   // of unknown length.
   res.setHeader('Content-Length', String(buffer.length));
   res.end(buffer);
+}
+
+/**
+ * POST /api/wholesale/clients/import
+ *
+ * Upload a client list as .xlsx. Root permission only.
+ *
+ * The body is the file's bytes, not multipart. A browser sends that with
+ * `fetch(url, { method: 'POST', body: file })` -- one line, no FormData, no
+ * boundary parsing, and no multipart dependency on this side. `express.raw` on
+ * the route turns it into a Buffer.
+ *
+ * `?dryRun=true` parses, matches and reports exactly what would happen without
+ * writing anything. Anyone importing money into a live system should run that
+ * first, which is why it is a query parameter rather than a separate endpoint.
+ */
+export async function importClients(
+  req: Request<ParamsDictionary, unknown, Buffer, ClientImportQuery>,
+  res: Response,
+): Promise<void> {
+  const file = req.body;
+
+  if (!Buffer.isBuffer(file) || file.length === 0) {
+    throw badRequest('Файл не получен. Отправьте .xlsx в теле запроса.');
+  }
+
+  res.json(await clientImportService.importClients(file, { dryRun: req.query.dryRun }));
+}
+
+/**
+ * POST /api/wholesale/sales/import
+ *
+ * Upload a sales history as .xlsx. Root permission only.
+ *
+ * Same upload mechanics as the client import: the body is the file's bytes, not
+ * multipart. `?dryRun=true` reports what would happen and writes nothing.
+ */
+export async function importSales(
+  req: Request<ParamsDictionary, unknown, Buffer, ClientImportQuery>,
+  res: Response,
+): Promise<void> {
+  const file = req.body;
+
+  if (!Buffer.isBuffer(file) || file.length === 0) {
+    throw badRequest('Файл не получен. Отправьте .xlsx в теле запроса.');
+  }
+
+  res.json(await salesImportService.importSales(file, actorId(req), { dryRun: req.query.dryRun }));
+}
+
+/* ── supplier imports ─────────────────────────────────────────────────────
+   Three files, three endpoints, one upload mechanic: the body is the file's
+   bytes and `?dryRun=true` reports without writing.
+   ───────────────────────────────────────────────────────────────────────── */
+
+function uploadedFile(req: Request<any, any, any, any>): Buffer {
+  const file = req.body;
+  if (!Buffer.isBuffer(file) || file.length === 0) {
+    throw badRequest('Файл не получен. Отправьте .xlsx в теле запроса.');
+  }
+  return file;
+}
+
+/** POST /api/wholesale/suppliers/import — opening balances. */
+export async function importSupplierBalances(
+  req: Request<ParamsDictionary, unknown, Buffer, ClientImportQuery>,
+  res: Response,
+): Promise<void> {
+  res.json(
+    await supplierImportService.importSupplierBalances(uploadedFile(req), {
+      dryRun: req.query.dryRun,
+    }),
+  );
+}
+
+/** POST /api/wholesale/incomes/import — delivery history. */
+export async function importSupplies(
+  req: Request<ParamsDictionary, unknown, Buffer, ClientImportQuery>,
+  res: Response,
+): Promise<void> {
+  res.json(
+    await supplierImportService.importSupplies(uploadedFile(req), actorId(req), {
+      dryRun: req.query.dryRun,
+    }),
+  );
+}
+
+/** POST /api/wholesale/supplier-payments/import — payment history. */
+export async function importSupplierPayments(
+  req: Request<ParamsDictionary, unknown, Buffer, ClientImportQuery>,
+  res: Response,
+): Promise<void> {
+  res.json(
+    await supplierImportService.importSupplierPayments(uploadedFile(req), actorId(req), {
+      dryRun: req.query.dryRun,
+    }),
+  );
+}
+
+/**
+ * POST /api/wholesale/payments/import
+ *
+ * Client payment history. The mirror of the supplier payment import, and the
+ * last of the five: clients now have balances, sales and payments exactly as
+ * suppliers do.
+ */
+export async function importClientPayments(
+  req: Request<ParamsDictionary, unknown, Buffer, ClientImportQuery>,
+  res: Response,
+): Promise<void> {
+  res.json(
+    await salesImportService.importClientPayments(uploadedFile(req), actorId(req), {
+      dryRun: req.query.dryRun,
+    }),
+  );
 }

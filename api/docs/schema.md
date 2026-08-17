@@ -33,8 +33,8 @@ by `npm run db:migrate`.
 | `session` | Server-side login sessions (`express-session` / `connect-pg-simple`). Deleting a row revokes that login immediately — see §13. |
 | `warehouses` | Physical stock locations. |
 | `product_categories` | Self-referencing tree (`parent_id`). |
-| `suppliers` | Who we buy from. |
-| `customers` | Who we sell to. **Soft deleted** (`deleted_at`). |
+| `suppliers` | Who we buy from. **Soft deleted**. Carries `opening_trade_total` / `opening_paid` — what the previous books recorded, set by the Excel import (`0022`). |
+| `customers` | Who we sell to. **Soft deleted** (`deleted_at`). Carries `opening_trade_total` / `opening_paid` — what the previous books recorded before this system existed, set by the Excel import (`0020`). |
 | `products` | The catalogue: SKU, barcode, unit of measure, category, primary supplier, base price, reorder point. **Soft deleted**. |
 | `product_suppliers` | Alternate sources for a product, with supplier SKU, last cost and lead time. |
 | `product_warehouse_settings` | Optional per-warehouse override of `reorder_point`. A central depot and a city branch hold different depths of the same SKU. |
@@ -65,8 +65,8 @@ Each has a header and lines, a unique human-readable `document_number`
 
 | Document | Movements it writes |
 | --- | --- |
-| `goods_receipts` | `receipt` (+) at the receiving warehouse |
-| `sales_orders` | none — an order reserves, it does not move |
+| `goods_receipts` | `receipt` (+) at the receiving warehouse. Rows with `imported_at` set came from a spreadsheet (`0022`) and wrote **no** movements: the goods arrived before this system existed. |
+| `sales_orders` | none — an order reserves, it does not move. Rows with `imported_at` set came from a spreadsheet (`0021`), have no shipment, and moved no stock: the goods left before this system existed. |
 | `shipments` | `shipment` (−) at the order's warehouse |
 | `warehouse_transfers` | `transfer_out` (−) at source on dispatch, `transfer_in` (+) at destination on arrival |
 | `returns` | `customer_return` (+) or `supplier_return` (−) |

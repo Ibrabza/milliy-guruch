@@ -1,4 +1,4 @@
-import type { Item, Payment, Sale, SaleLine } from '../api/types.ts';
+import type { Client, Item, Payment, Sale, SaleLine } from '../api/types.ts';
 
 /**
  * The derived figures of the domain, in one place.
@@ -63,6 +63,17 @@ export interface ClientLedger {
 }
 
 /**
+ * A client's history from before this system, as an Excel import recorded it.
+ *
+ * The two fields a `Client` carries, narrowed to what the arithmetic needs, so
+ * this module does not have to know what else a client is.
+ */
+export type ClientOpening = Pick<Client, 'openingTradeTotal' | 'openingPaid'>;
+
+/** Anybody entered at the counter. Also the default, so nothing else changes. */
+const NO_OPENING: ClientOpening = { openingTradeTotal: 0, openingPaid: 0 };
+
+/**
  * Spread a client's payments across their sales, oldest first.
  *
  * ## Why an allocation is needed at all
@@ -90,27 +101,67 @@ export interface ClientLedger {
  * Pass the client's own sales and their standalone payments; the till payments
  * are already carried on the sales as `paidAtSale`.
  */
-export function allocateClientPayments(sales: Sale[], payments: Payment[]): ClientLedger {
+export function allocateClientPayments(
+  sales: Sale[],
+  payments: Payment[],
+  /**
+   * What the client already traded and paid before this system knew them,
+   * from an Excel import. Optional so a caller with no client to hand — a
+   * test, or a screen working from a bare list of sales — reads the same as
+   * before.
+   */
+  opening: ClientOpening = NO_OPENING,
+): ClientLedger {
   const oldestFirst = [...sales].sort(compareOldestFirst);
 
-  const totalSold = oldestFirst.reduce((sum, sale) => sum + saleTotal(sale), 0);
+  // The opening figures seed the aggregate rather than joining the allocation
+  // below. They are a summary of trade whose individual sales do not exist
+  // here, so there is nothing for a payment to be allocated *to* — and the two
+  // move together, so the debt they carry (`total − paid`) is already right.
+  const totalSold =
+    opening.openingTradeTotal + oldestFirst.reduce((sum, sale) => sum + saleTotal(sale), 0);
   const paidAtTill = oldestFirst.reduce((sum, sale) => sum + sale.paidAtSale, 0);
   const standalone = payments.reduce((sum, payment) => sum + payment.amount, 0);
-  const paid = paidAtTill + standalone;
+  const paid = opening.openingPaid + paidAtTill + standalone;
 
   const perSale = new Map<Sale['id'], SaleSettlement>();
   const settled = new Map<Sale['id'], number>();
 
+  let pool = paid;
+
+  // Pass 0: the imported history keeps what was already paid against it, capped
+  // at what it is worth — the same ring-fencing pass 1 does for a sale's till
+  // payment, and for the same reason: that money settled *that* trade.
+  //
+  // The opening trade takes part in the allocation rather than sitting beside
+  // it, so the per-sale remainders keep summing to `loan`. Leaving it out would
+  // let a payment meant for an old debt clear a recent sale on screen while the
+  // balance above still showed the money owing.
+  const openingSettled = Math.min(
+    opening.openingPaid,
+    opening.openingTradeTotal,
+    Math.max(pool, 0),
+  );
+  pool -= openingSettled;
+
   // Pass 1: every sale keeps its own till payment, never more than it is worth.
   // Capping matters — an over-tender must not eat another sale's share.
-  let pool = paid;
   for (const sale of oldestFirst) {
     const own = Math.min(sale.paidAtSale, saleTotal(sale), Math.max(pool, 0));
     settled.set(sale.id, own);
     pool -= own;
   }
 
-  // Pass 2: what is left pays down the oldest sale still outstanding.
+  // Pass 2: what is left pays down the oldest debt still outstanding — and
+  // nothing here is older than the history the client arrived with.
+  // Only the pool is decremented: what the opening debt absorbs is not shown
+  // per-document anywhere — there are no documents — so the figure is spent
+  // rather than recorded. Everything left over is what the sales can claim.
+  const openingOutstanding = opening.openingTradeTotal - openingSettled;
+  if (pool > 0 && openingOutstanding > 0) {
+    pool -= Math.min(openingOutstanding, pool);
+  }
+
   for (const sale of oldestFirst) {
     if (pool <= 0) break;
     const outstanding = saleTotal(sale) - (settled.get(sale.id) ?? 0);
@@ -133,8 +184,12 @@ export function allocateClientPayments(sales: Sale[], payments: Payment[]): Clie
 }
 
 /** The aggregate alone, for callers with no interest in the per-sale split. */
-export function clientBalance(sales: Sale[], payments: Payment[]): ClientBalance {
-  return allocateClientPayments(sales, payments).balance;
+export function clientBalance(
+  sales: Sale[],
+  payments: Payment[],
+  opening: ClientOpening = NO_OPENING,
+): ClientBalance {
+  return allocateClientPayments(sales, payments, opening).balance;
 }
 
 /**

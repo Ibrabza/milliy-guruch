@@ -1,10 +1,11 @@
 import { observer } from 'mobx-react-lite';
 import { useState } from 'react';
-import { LuPlus } from 'react-icons/lu';
+import { LuPlus, LuUpload } from 'react-icons/lu';
 import { useNavigate } from 'react-router';
 
 import ConfirmDeleteDialog from '../../features/ConfirmDeleteDialog/ConfirmDeleteDialog.tsx';
 import EditSaleDialog from '../../features/EditSaleDialog/EditSaleDialog.tsx';
+import ImportDialog from '../../features/ImportDialog/ImportDialog.tsx';
 import type { Sale } from '../../shared/api/types.ts';
 import { saleTotal } from '../../shared/lib/calc.ts';
 import { formatDate, formatMoney } from '../../shared/lib/format.ts';
@@ -26,6 +27,7 @@ import { useStore } from '../../stores/useStore.ts';
 function Sales() {
   const { auth, sales } = useStore();
   const navigate = useNavigate();
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<Sale | null>(null);
   const [deleting, setDeleting] = useState<Sale | null>(null);
 
@@ -36,10 +38,22 @@ function Sales() {
       <PageHeader
         title="Продажи"
         actions={
-          <Button type="primary" onClick={() => void navigate(routes.newSale)}>
-            <Icon glyph={LuPlus} size={16} strokeWidth={2} />
-            Новая продажа
-          </Button>
+          <>
+            {/* Both halves of a client history live behind one button. They are
+                a pair: sales create the debt and payments take it away, and
+                importing only the first leaves every migrated client owing far
+                more than they do. */}
+            {canManage && (
+              <Button type="secondary" onClick={() => setImportOpen(true)}>
+                <Icon glyph={LuUpload} size={16} strokeWidth={2} />
+                Импорт из Excel
+              </Button>
+            )}
+            <Button type="primary" onClick={() => void navigate(routes.newSale)}>
+              <Icon glyph={LuPlus} size={16} strokeWidth={2} />
+              Новая продажа
+            </Button>
+          </>
         }
       />
 
@@ -82,6 +96,13 @@ function Sales() {
           )}
         </tbody>
       </Table>
+
+      {importOpen && (
+        <ImportDialog
+          kinds={['sales', 'clientPayments']}
+          onClose={() => setImportOpen(false)}
+        />
+      )}
 
       {editing && <EditSaleDialog sale={editing} onClose={() => setEditing(null)} />}
 
