@@ -6,11 +6,43 @@
     max-width: 460px;
 }
 
+/* Three across when a credit is showing beside the debt and the payments. */
+.statsWide {
+    grid-template-columns: repeat(3, 1fr);
+    max-width: 700px;
+}
+
 /* Both figures are sums, and a sum does not fit in half a narrow phone. */
 @media (max-width: 560px) {
-    .stats {
+    .stats,
+    .statsWide {
         grid-template-columns: 1fr;
         margin-bottom: 28px;
+    }
+}
+
+@media (min-width: 561px) and (max-width: 900px) {
+    .statsWide {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+/* The credit, spelled out under the cards. Same treatment the supplier pages
+   give an overpayment, because it is the same event seen from the other side. */
+.prepaid {
+    margin: -20px 0 28px;
+    padding: 10px 14px;
+    max-width: 620px;
+    border-radius: var(--radius-md);
+    background-color: var(--color-accent-soft);
+    color: var(--color-accent-active);
+    font-size: 13.5px;
+    line-height: 1.45;
+}
+
+@media (max-width: 560px) {
+    .prepaid {
+        margin-top: -14px;
     }
 }
 

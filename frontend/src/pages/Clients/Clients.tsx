@@ -40,6 +40,9 @@ function Clients() {
 
   const canManage = auth.isRoot;
   const totals = clients.totals;
+  // A column for the whole list, not per row: one client in credit earns it for
+  // everybody, and nobody in credit means it is not drawn at all.
+  const anyPrepaid = clients.prepaidCount > 0;
 
   // Saved on demand rather than as it is typed: the cutline is a request now,
   // and one per keystroke would be four requests on the way to «5000» — each
@@ -89,6 +92,17 @@ function Clients() {
       <div className={styles.stats}>
         <StatCard kicker="Общий долг" tone="loan" value={formatMoney(totals.loan)} />
         <StatCard kicker="Всего оплачено" tone="paid" value={formatMoney(totals.paid)} />
+        {/* Beside the debt, never subtracted from it: one client's credit does
+            not reduce another's, and netting the two would understate what is
+            actually out there to collect. Hidden entirely when nobody is in
+            credit, which is the ordinary case. */}
+        {totals.prepayment > 0 && (
+          <StatCard
+            kicker="Предоплата клиентов"
+            tone="credit"
+            value={formatMoney(totals.prepayment)}
+          />
+        )}
         {clients.loanCutline > 0 && (
           <StatCard kicker="Превышают порог" value={String(clients.overCutlineCount)} />
         )}
@@ -151,12 +165,19 @@ function Clients() {
             <Th numeric>Продано на</Th>
             <Th numeric>Оплачено</Th>
             <Th numeric>Долг</Th>
+            {/* Its own column rather than sharing the debt's, so «Долг» is
+                always in the same place and always a debt. Present only when
+                somebody in the list is actually in credit — otherwise it is a
+                column of blanks. */}
+            {anyPrepaid && <Th numeric>Предоплата</Th>}
             {canManage && <ActionsHeader />}
           </tr>
         </thead>
         <tbody>
           {clients.rows.length === 0 ? (
-            <EmptyRow colSpan={canManage ? 6 : 5}>Клиентов пока нет.</EmptyRow>
+            <EmptyRow colSpan={5 + (anyPrepaid ? 1 : 0) + (canManage ? 1 : 0)}>
+              Клиентов пока нет.
+            </EmptyRow>
           ) : (
             clients.rows.map(({ client, balance, overCutline }) => (
               <Row
@@ -175,6 +196,14 @@ function Clients() {
                 <Td numeric tone="loan">
                   {formatMoney(balance.loan)}
                 </Td>
+                {/* Left genuinely empty for a client who owes money: a blank
+                    cell disappears from the stacked card on a phone, where
+                    «Предоплата 0 сум» would be a line on every row. */}
+                {anyPrepaid && (
+                  <Td numeric tone="credit">
+                    {balance.prepayment > 0 ? `+${formatMoney(balance.prepayment)}` : ''}
+                  </Td>
+                )}
                 {canManage && (
                   <ActionsCell>
                     <RowActions

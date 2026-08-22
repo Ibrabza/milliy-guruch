@@ -93,10 +93,32 @@ function ClientDetail() {
         }
       />
 
-      <div className={styles.stats}>
+      {/* Долг always holds its place, at zero when there is nothing owed, so
+          the card someone looks for first is where they left it. A credit is
+          the extra one: the two can never both be non-zero, so a prepaid client
+          reads «Долг 0» beside «Предоплата 750 000» — the zero being the point,
+          not an omission. */}
+      <div
+        className={[styles.stats, balance.prepayment > 0 ? styles.statsWide : '']
+          .filter(Boolean)
+          .join(' ')}
+      >
         <StatCard kicker="Долг" tone="loan" value={formatMoney(balance.loan)} />
         <StatCard kicker="Оплачено" tone="paid" value={formatMoney(balance.paid)} />
+        {balance.prepayment > 0 && (
+          <StatCard kicker="Предоплата" tone="credit" value={formatMoney(balance.prepayment)} />
+        )}
       </div>
+
+      {/* Said in words as well as figures. A credit is unusual enough that a
+          number alone leaves people wondering whether it is a mistake — and it
+          is the balance the next sale will draw down rather than add to. */}
+      {balance.prepayment > 0 && (
+        <p className={styles.prepaid} role="status">
+          Клиент заплатил больше, чем купил, на {formatMoney(balance.prepayment)}. Эта сумма
+          зачтётся в следующую продажу.
+        </p>
+      )}
 
       <SectionTitle>История продаж</SectionTitle>
       {clientSales.length === 0 ? (

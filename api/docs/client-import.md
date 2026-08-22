@@ -170,6 +170,9 @@ client owes = (openingTradeTotal − openingPaid) + Σ sale totals − Σ paymen
 ```
 
 Concretely, in `allocateClientPayments` / `clientBalance`, seed the running
-totals with the client's opening figures instead of `0`. That is the whole
-change, and it is the difference between the feature working and a screen
-quietly showing the wrong debt.
+totals with the client's opening figures instead of `0`.
+
+**Or skip it** and use `GET /api/wholesale/clients/balances`, which does the
+whole calculation server-side — opening figures included — and additionally
+splits the result into `debt` and `prepayment`. See
+[wholesale-api.md](./wholesale-api.md#get-apiwholesaleclientsbalances--session-required).

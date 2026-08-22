@@ -93,10 +93,20 @@ export class ClientsStore {
       (sum, row) => ({
         totalSold: sum.totalSold + row.balance.totalSold,
         paid: sum.paid + row.balance.paid,
+        // The two are summed separately and never netted against each other:
+        // one client's credit does not reduce another's debt, and subtracting
+        // it would understate what is actually out there to collect — the one
+        // figure this page exists to show.
         loan: sum.loan + row.balance.loan,
+        prepayment: sum.prepayment + row.balance.prepayment,
       }),
-      { totalSold: 0, paid: 0, loan: 0 },
+      { totalSold: 0, paid: 0, loan: 0, prepayment: 0 },
     );
+  }
+
+  /** How many clients are holding a credit. Drives whether the card appears. */
+  get prepaidCount(): number {
+    return this.rows.filter((row) => row.balance.prepayment > 0).length;
   }
 
   /** How many clients are past the cutline. Zero when it is switched off. */

@@ -31,6 +31,13 @@
     color: var(--color-success);
 }
 
+/* A client in credit. The accent, not the success green: this is not money the
+   business has earned, it is money it is holding — and the same colour the
+   supplier pages already use for an overpayment. */
+.credit {
+    color: var(--color-accent-active);
+}
+
 /* A sum in these cards runs to «14 400 000 сум», which at 23px needs more width
    than half a phone. Two steps down keeps the common figures on one line and
    the long ones to two. */

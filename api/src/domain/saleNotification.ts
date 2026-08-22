@@ -24,14 +24,17 @@ export interface NotifiedSale {
   /** Handed over at the till against this sale. */
   paidAtSale: number;
   /**
-   * What the client owes across every sale after this one, or `null` when it
-   * could not be determined.
+   * Where the client stands overall after this sale, or `null` when it could
+   * not be determined.
    *
    * Null rather than zero on failure: "this customer owes nothing" is a
    * statement somebody might act on, and it must never be something the message
    * says by accident. The line is omitted instead.
+   *
+   * Carried as the two-field split rather than a signed number so the message
+   * can name it correctly -- see the note where it is rendered.
    */
-  clientBalance: number | null;
+  clientBalance: { debt: number; prepayment: number } | null;
 }
 
 /**
@@ -110,8 +113,17 @@ export function formatSaleMessage(sale: NotifiedSale): string {
   // Omitted rather than shown as zero when unknown -- see the note on
   // clientBalance. A reader who does not see the line knows it is missing; a
   // reader who sees "0" believes it.
+  //
+  // A client who has paid ahead gets a *different line*, not a debt with a
+  // minus sign. "Долг: −500 000" is a sentence nobody says and reads as a bug;
+  // "Предоплата: 500 000" is what somebody would actually write down, and it
+  // is the number the person reading this in the group needs to act on.
   if (sale.clientBalance !== null) {
-    parts.push(`<b>Общий долг клиента:</b> ${formatMoney(sale.clientBalance)} сум`);
+    parts.push(
+      sale.clientBalance.prepayment > 0
+        ? `<b>Предоплата клиента:</b> ${formatMoney(sale.clientBalance.prepayment)} сум`
+        : `<b>Общий долг клиента:</b> ${formatMoney(sale.clientBalance.debt)} сум`,
+    );
   }
 
   return parts.join('\n');

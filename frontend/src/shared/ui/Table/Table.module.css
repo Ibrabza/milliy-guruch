@@ -72,6 +72,13 @@
     font-weight: 600;
 }
 
+/* A client in credit. The accent rather than the success green — this is money
+   the business holds, not money it has earned. */
+.credit {
+    color: var(--color-accent-active);
+    font-weight: 600;
+}
+
 .empty {
     padding: 28px 18px;
     color: var(--color-text-muted);

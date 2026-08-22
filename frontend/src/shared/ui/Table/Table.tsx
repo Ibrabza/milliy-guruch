@@ -132,8 +132,8 @@ interface ICell {
   numeric?: boolean;
   /** Emphasises the row's identifying column. */
   name?: boolean;
-  /** Colours the figure: what is owed, or what has been paid. */
-  tone?: 'loan' | 'paid';
+  /** Colours the figure: owed, paid, or held on account for the client. */
+  tone?: 'loan' | 'paid' | 'credit';
   colSpan?: number;
   /** For column sizing, which belongs to the page's own stylesheet. */
   className?: string;

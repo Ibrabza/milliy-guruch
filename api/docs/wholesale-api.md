@@ -388,6 +388,57 @@ than a `SUM()` formula, deliberately: a document whose total recalculates when
 somebody clicks in it is no longer evidence of anything.
 
 
+### `GET /api/wholesale/clients/balances` — session required
+
+What every client owes, **or has paid in advance**. The counterpart of
+`GET /api/wholesale/suppliers`.
+
+```json
+{
+  "clients": [
+    { "id": "1", "name": "Должник", "phone": "+998901111111",
+      "openingTradeTotal": 0, "openingPaid": 0,
+      "totalTrade": 100000, "totalPaid": 40000,
+      "debt": 60000, "prepayment": 0 },
+    { "id": "2", "name": "Предоплатил", "phone": "+998902222222",
+      "openingTradeTotal": 0, "openingPaid": 0,
+      "totalTrade": 100000, "totalPaid": 400000,
+      "debt": 0, "prepayment": 300000 }
+  ],
+  "totals": { "totalTrade": 200000, "totalPaid": 440000,
+              "debt": 60000, "prepayment": 300000 }
+}
+```
+
+#### `debt` and `prepayment` are never both non-zero
+
+A client who has paid ahead has `debt: 0` and a positive `prepayment` —
+**предоплата**. There is no negative debt, and the excess is never floored away.
+Render them as two different things:
+
+```
+Должник       Долг 60 000 сум
+Предоплатил   Предоплата 300 000 сум
+```
+
+#### The totals do not net off
+
+`totals.debt` is the sum of the debts and `totals.prepayment` the sum of the
+credits — one client's prepayment does not reduce another's debt. Netting them
+would understate what is actually out there to collect, which is the one figure
+this page exists to show.
+
+#### Use this instead of computing it in the browser
+
+`shared/lib/calc.ts` derives a client's balance from sales and payments. This
+endpoint does the same arithmetic **including the imported opening balances**,
+in SQL, and splits the result. Switching to it fixes two things at once: the
+opening figures that `calc.ts` would otherwise miss, and the prepayment case.
+
+`calc.ts` is still what allocates payments across individual sales for the
+detail screen — that is a different question and stays where it is.
+
+
 ---
 
 ## Sales

@@ -45,7 +45,7 @@ describe('formatting a sale message', () => {
     date: '2026-08-10',
     lines: [{ name: 'Яблоки', unit: 'кг', qty: 10, price: 9000 }],
     paidAtSale: 50_000,
-    clientBalance: 250_000,
+    clientBalance: { debt: 250_000, prepayment: 0 },
   };
 
   it('groups money in threes so a number can be read at a glance', () => {
@@ -131,6 +131,29 @@ describe('formatting a sale message', () => {
     assert.ok(message.includes(`2.5 кг × 8${NB}000 = 20${NB}000`));
   });
 
+  it('says предоплата, not a negative debt, when the client has paid ahead', () => {
+    const message = formatSaleMessage({
+      ...base,
+      clientBalance: { debt: 0, prepayment: 500_000 },
+    });
+
+    assert.ok(
+      message.includes(`<b>Предоплата клиента:</b> 500${NB}000 сум`),
+      'a client in credit is reported as such',
+    );
+    assert.ok(
+      !message.includes('Общий долг клиента'),
+      'and not as a debt -- the two lines are alternatives, never both',
+    );
+    // Checks that no *figure* is negative, rather than that the message has no
+    // hyphen in it -- the date is 2026-08-10, so the naive version fails on a
+    // correct message.
+    assert.ok(
+      !/<\/b>\s*[-−]/.test(message),
+      'no value in the message is rendered with a minus sign',
+    );
+  });
+
   it('omits the balance line when the balance is unknown', () => {
     const message = formatSaleMessage({ ...base, clientBalance: null });
 
@@ -139,7 +162,7 @@ describe('formatting a sale message', () => {
   });
 
   it('shows a fully paid sale as zero owing rather than hiding the line', () => {
-    const message = formatSaleMessage({ ...base, paidAtSale: 90_000, clientBalance: 0 });
+    const message = formatSaleMessage({ ...base, paidAtSale: 90_000, clientBalance: { debt: 0, prepayment: 0 } });
 
     assert.ok(message.includes('<b>Долг по продаже:</b> 0 сум'));
     assert.ok(message.includes('<b>Общий долг клиента:</b> 0 сум'));

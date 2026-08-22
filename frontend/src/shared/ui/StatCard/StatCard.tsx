@@ -7,8 +7,12 @@ interface IStatCard {
   /** Small uppercase label above the figure. */
   kicker: string;
   value: string;
-  /** Colours the figure: what is owed, or what has been paid. */
-  tone?: 'loan' | 'paid';
+  /**
+   * Colours the figure: what is owed, what has been paid, or what is held on
+   * account. `credit` is the accent rather than the success green — a
+   * prepayment is not income, it is money that still belongs to the client.
+   */
+  tone?: 'loan' | 'paid' | 'credit';
   compact?: boolean;
   className?: string;
   style?: CSSProperties;

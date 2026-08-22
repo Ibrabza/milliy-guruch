@@ -12,6 +12,7 @@ covering the screen you are building. Everything else is reference.
 | [client-import.md](./client-import.md) | Client balances file (specifics only). |
 | [supplier-import.md](./supplier-import.md) | The three supplier files (specifics only). |
 | [sales-import.md](./sales-import.md) | Sales history file (specifics only). |
+| **[client-balances.md](./client-balances.md)** | Debt vs. **предоплата** — what to render when a client has paid ahead. |
 | **[client-report-export.md](./client-report-export.md)** | The client statement screen and its Excel download. |
 | [telegram-notifications.md](./telegram-notifications.md) | Sale notifications to a Telegram group. Server-side only — nothing for the frontend to wire. |
 | [schema.md](./schema.md) | The database. Read it when a response shape puzzles you and you want the reason. |
@@ -108,6 +109,7 @@ Generated from the live route table.
 | POST | `/api/wholesale/{item-types,items,incomes,clients,sales,payments}` | session |
 | POST | `/api/wholesale/{suppliers,supplier-payments}` | session |
 | GET | `/api/wholesale/suppliers`, `/api/wholesale/suppliers/:id` | session |
+| GET | `/api/wholesale/clients/balances` | session — debt vs. **предоплата** |
 | GET | `/api/wholesale/clients/:id/report`, `…/report.xlsx` | session |
 | POST | `/api/wholesale/clients/import` | **root permission** |
 | POST | `/api/wholesale/sales/import`, `…/payments/import` | **root permission** |

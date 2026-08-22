@@ -18,6 +18,7 @@ import {
   deleteSale,
   deleteSupplier,
   deleteSupplierPayment,
+  getClientBalances,
   getClientReport,
   getClientReportXlsx,
   getSnapshot,
@@ -185,6 +186,14 @@ router.delete('/incomes/:id', rootOnly, validate({ params: incomeIdParams }), wr
 /* ── clients ──────────────────────────────────────────────────────────── */
 
 router.post('/clients', validate({ body: createClientSchema }), wrap(createClient));
+
+/**
+ * What every client owes, or has paid in advance. Open to anyone signed in --
+ * knowing who owes what is the counter's day job.
+ *
+ * Registered before `/clients/:id/...` so the literal segment is unambiguous.
+ */
+router.get('/clients/balances', wrap(getClientBalances));
 
 router.patch(
   '/clients/:id',

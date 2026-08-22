@@ -44,8 +44,21 @@ export interface ClientBalance {
   totalSold: number;
   /** Paid at the till plus every standalone payment since. */
   paid: number;
-  /** What is still owed. Floored at zero — an overpayment is not a negative debt. */
+  /**
+   * What is still owed. Floored at zero — an overpayment is not a negative
+   * debt, it is `prepayment` below.
+   */
   loan: number;
+  /**
+   * Money the business is holding: what they have paid over and above
+   * everything they have bought.
+   *
+   * A separate field rather than a sign on `loan`, because «Долг: −500 000» is
+   * not a sentence anybody says and reads as a bug — while flooring the excess
+   * away makes the client's 500 000 vanish from every screen. **Never non-zero
+   * at the same time as `loan`.**
+   */
+  prepayment: number;
 }
 
 /** How one sale stands once the client's payments have been spread across them. */
@@ -180,7 +193,21 @@ export function allocateClientPayments(
     });
   }
 
-  return { balance: { totalSold, paid, loan: Math.max(totalSold - paid, 0) }, perSale };
+  // Rounded before the comparison: money here is whole сум, but a client who
+  // is exactly square can land a hair either side of zero once an opening
+  // balance off a `numeric(18,2)` column has been added in — and a phantom
+  // prepayment of 0 would put a credit line on their page for a rounding error.
+  const net = Math.round(totalSold - paid);
+
+  return {
+    balance: {
+      totalSold,
+      paid,
+      loan: Math.max(net, 0),
+      prepayment: Math.max(-net, 0),
+    },
+    perSale,
+  };
 }
 
 /** The aggregate alone, for callers with no interest in the per-sale split. */

@@ -28,6 +28,7 @@ import {
   type SupplierBalance,
   type SupplierPayment,
 } from '../domain/wholesale.ts';
+import { clientBalanceOf, type ClientBalance } from '../domain/clientBalance.ts';
 import { formatSaleMessage } from '../domain/saleNotification.ts';
 import { badRequest, conflict, notFound } from '../errors.ts';
 import { getSettings } from './settingsService.ts';
@@ -749,19 +750,37 @@ export async function createSale(
  * that case: "owes nothing" is a claim somebody might act on, and it must never
  * be something the notifier says because a query failed.
  */
-async function clientOutstanding(clientId: string): Promise<number | null> {
+async function clientOutstanding(clientId: string): Promise<ClientBalance | null> {
   try {
-    const { rows } = await query<{ balance: string }>(
-      `SELECT COALESCE((SELECT SUM(l.line_total)
+    const { rows } = await query<{
+      opening_trade_total: string;
+      opening_paid: string;
+      sold: string;
+      paid: string;
+    }>(
+      `SELECT c.opening_trade_total,
+              c.opening_paid,
+              COALESCE((SELECT SUM(l.line_total)
                           FROM sales_orders o
                           JOIN sales_order_lines l ON l.sales_order_id = o.id
-                         WHERE o.customer_id = $1 AND o.status <> 'cancelled'), 0)
-            - COALESCE((SELECT SUM(p.amount)
+                         WHERE o.customer_id = c.id AND o.status <> 'cancelled'), 0) AS sold,
+              COALESCE((SELECT SUM(p.amount)
                           FROM customer_payments p
-                         WHERE p.customer_id = $1), 0) AS balance`,
+                         WHERE p.customer_id = c.id), 0) AS paid
+         FROM customers c
+        WHERE c.id = $1`,
       [clientId],
     );
-    return toNumber(rows[0]?.balance);
+
+    const row = rows[0];
+    if (row === undefined) return null;
+
+    return clientBalanceOf({
+      openingTradeTotal: toNumber(row.opening_trade_total),
+      openingPaid: toNumber(row.opening_paid),
+      sold: toNumber(row.sold),
+      paid: toNumber(row.paid),
+    });
   } catch (err) {
     console.error('[telegram] could not compute client balance:', err);
     return null;
@@ -2020,4 +2039,83 @@ export async function deleteSupplierPayment(id: string): Promise<void> {
   }
 
   await query(`DELETE FROM supplier_payments WHERE id = $1`, [id]);
+}
+
+/**
+ * Every client with what they owe -- or what they have paid in advance.
+ *
+ * The counterpart of supplierBalances, and it exists for the same two reasons.
+ * The arithmetic is one implementation rather than two, and a figure that goes
+ * out to a customer -- on a statement, in a Telegram message -- is computed
+ * where the data is rather than in a browser that may be showing a stale
+ * snapshot.
+ *
+ * `debt` and `prepayment` are never both non-zero; see src/domain/clientBalance.ts
+ * for why that is two fields instead of one signed number.
+ *
+ * The opening figures are *added* to the derived ones rather than replacing
+ * them: a client can have both a history imported from the old books and sales
+ * recorded here since.
+ */
+export async function clientBalances(): Promise<{
+  clients: (Client & ClientBalance)[];
+  totals: { totalTrade: number; totalPaid: number; debt: number; prepayment: number };
+}> {
+  const { rows } = await query<{
+    id: string;
+    name: string;
+    phone: string | null;
+    opening_trade_total: string;
+    opening_paid: string;
+    sold: string;
+    paid: string;
+  }>(
+    `SELECT c.id, c.name, c.phone, c.opening_trade_total, c.opening_paid,
+            COALESCE(sold.total, 0) AS sold,
+            COALESCE(paid.total, 0) AS paid
+       FROM customers c
+       LEFT JOIN LATERAL (
+            SELECT SUM(l.line_total) AS total
+              FROM sales_orders o
+              JOIN sales_order_lines l ON l.sales_order_id = o.id
+             WHERE o.customer_id = c.id AND o.status <> 'cancelled'
+       ) sold ON true
+       LEFT JOIN LATERAL (
+            SELECT SUM(p.amount) AS total
+              FROM customer_payments p
+             WHERE p.customer_id = c.id
+       ) paid ON true
+      WHERE c.deleted_at IS NULL
+      ORDER BY lower(c.name)`,
+  );
+
+  const clients = rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    phone: row.phone ?? '',
+    openingTradeTotal: toNumber(row.opening_trade_total),
+    openingPaid: toNumber(row.opening_paid),
+    ...clientBalanceOf({
+      openingTradeTotal: toNumber(row.opening_trade_total),
+      openingPaid: toNumber(row.opening_paid),
+      sold: toNumber(row.sold),
+      paid: toNumber(row.paid),
+    }),
+  }));
+
+  // Debt and prepayment are summed separately rather than netted across
+  // clients. One client's credit does not reduce another's debt, and a total
+  // that quietly offset them would understate what is actually out there to
+  // collect -- which is the one number this page exists to show.
+  const totals = clients.reduce(
+    (sum, c) => ({
+      totalTrade: sum.totalTrade + c.totalTrade,
+      totalPaid: sum.totalPaid + c.totalPaid,
+      debt: sum.debt + c.debt,
+      prepayment: sum.prepayment + c.prepayment,
+    }),
+    { totalTrade: 0, totalPaid: 0, debt: 0, prepayment: 0 },
+  );
+
+  return { clients, totals };
 }

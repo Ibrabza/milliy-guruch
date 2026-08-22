@@ -486,3 +486,18 @@ export async function importClientPayments(
     }),
   );
 }
+
+/**
+ * GET /api/wholesale/clients/balances
+ *
+ * Every client with what they owe, or what they have paid in advance. The
+ * counterpart of GET /wholesale/suppliers.
+ *
+ * Under `/clients/balances` rather than `/clients`, because `/clients` is
+ * already a POST that creates one and a bare GET there would read as "list the
+ * clients" -- which the snapshot already does, in a different shape. The name
+ * says which of the two this is.
+ */
+export async function getClientBalances(_req: Request, res: Response): Promise<void> {
+  res.json(await wholesaleService.clientBalances());
+}
