@@ -14,7 +14,7 @@ import * as settingsService from '../services/settingsService.ts';
  * Settings record who changed them, under the same rule as every document:
  * the gate in app.ts guarantees a resolved user, but the type cannot know it.
  */
-function actorId(req: Request): string {
+function actorId(req: Request<any, any, any, any>): string {
   if (!req.user) throw unauthorized();
   return req.user.id;
 }

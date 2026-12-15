@@ -15,11 +15,11 @@
 
 .label {
     color: var(--color-text-muted);
-    font-size: 13.5px;
+    font-size: var(--text-md);
 }
 
 .value {
-    font-size: 14.5px;
+    font-size: var(--text-base);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
 }
@@ -32,6 +32,6 @@
     background-color: var(--color-warn-card-bg);
     border: 1px solid var(--color-warn-card-border);
     color: var(--color-warn-text);
-    font-size: 13.5px;
+    font-size: var(--text-md);
     line-height: 1.45;
 }

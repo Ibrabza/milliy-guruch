@@ -1,9 +1,11 @@
 import { repository } from '../shared/api/index.ts';
+import { AuditLogStore } from './AuditLogStore.ts';
 import { AuthStore } from './AuthStore.ts';
 import { ClientsStore } from './ClientsStore.ts';
 import { DataStore } from './DataStore.ts';
 import { ExpensesStore } from './ExpensesStore.ts';
 import { SalesStore } from './SalesStore.ts';
+import { StatsStore } from './StatsStore.ts';
 import { StaffStore } from './StaffStore.ts';
 import { SuppliersStore } from './SuppliersStore.ts';
 import { WarehouseStore } from './WarehouseStore.ts';
@@ -33,6 +35,8 @@ export class RootStore {
   readonly suppliers: SuppliersStore;
   readonly staff: StaffStore;
   readonly expenses: ExpensesStore;
+  readonly stats: StatsStore;
+  readonly auditLog: AuditLogStore;
 
   constructor() {
     this.auth = new AuthStore();
@@ -43,6 +47,8 @@ export class RootStore {
     this.suppliers = new SuppliersStore(repository, this.data);
     this.staff = new StaffStore();
     this.expenses = new ExpensesStore();
+    this.stats = new StatsStore(this.auth);
+    this.auditLog = new AuditLogStore();
   }
 }
 

@@ -4,7 +4,7 @@ import { LuTrash2 } from 'react-icons/lu';
 import { useNavigate } from 'react-router';
 
 import AddClientDialog from '../../features/AddClientDialog/AddClientDialog.tsx';
-import type { SaleLine } from '../../shared/api/types.ts';
+import type { Sale, SaleLine } from '../../shared/api/types.ts';
 import { formatMoney, parseNumber, today } from '../../shared/lib/format.ts';
 import { routes } from '../../shared/lib/routes.ts';
 import Card from '../../shared/ui/Card/Card.tsx';
@@ -18,6 +18,21 @@ import Select from '../../shared/ui/Select/Select.tsx';
 import Table, { Row, Td, Th } from '../../shared/ui/Table/Table.tsx';
 import { useStore } from '../../stores/useStore.ts';
 import styles from './NewSale.module.css';
+
+/** What this item sold for most recently, as text for the price field. */
+function lastSellingPrice(sales: readonly Sale[], itemId: string): string | undefined {
+  let latest: { date: string; id: number; price: number } | undefined;
+  for (const sale of sales) {
+    for (const line of sale.items) {
+      if (line.itemId !== itemId) continue;
+      const candidate = { date: sale.date, id: Number(sale.id), price: line.price };
+      if (!latest || candidate.date > latest.date || (candidate.date === latest.date && candidate.id > latest.id)) {
+        latest = candidate;
+      }
+    }
+  }
+  return latest ? String(latest.price) : undefined;
+}
 
 /**
  * A draft line. Quantity and price stay strings while being typed so a
@@ -35,7 +50,7 @@ let nextRowKey = 0;
 const emptyRow = (): DraftRow => ({ key: nextRowKey++, itemId: '', qty: '', price: '' });
 
 function NewSale() {
-  const { sales, warehouse } = useStore();
+  const { auth, data, sales, warehouse } = useStore();
   const navigate = useNavigate();
 
   const [clientId, setClientId] = useState('');
@@ -49,10 +64,18 @@ function NewSale() {
   };
 
   const selectItem = (key: number, itemId: string) => {
-    // Picking an item fills in what it currently sells for; the seller can
-    // still overwrite it, which is what makes per-sale pricing possible.
+    // Picking an item fills in a starting price; the seller can still
+    // overwrite it, which is what makes per-sale pricing possible. An admin
+    // gets the latest delivery price, as before. Anyone else gets what the item
+    // last *sold* for: `item.price` is a purchase price, which only admins may
+    // see (the API sends them 0).
     const item = warehouse.itemById(itemId);
-    updateRow(key, { itemId, price: item ? String(item.price) : '' });
+    const price = !item
+      ? ''
+      : auth.canSeePurchasing
+        ? String(item.price)
+        : (lastSellingPrice(data.sales, itemId) ?? '');
+    updateRow(key, { itemId, price });
   };
 
   const removeRow = (key: number) => {

@@ -22,13 +22,13 @@
 }
 
 .totalLabel {
-    font-size: 13px;
+    font-size: var(--text-md);
     color: var(--color-text-muted);
 }
 
 .totalValue {
     font-size: 20px;
-    font-weight: 800;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
 

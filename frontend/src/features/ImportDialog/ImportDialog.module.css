@@ -9,22 +9,20 @@
 }
 
 .columns {
-    font-size: 13px;
+    font-size: var(--text-md);
     font-variant-numeric: tabular-nums;
 }
 
 .specLabel {
-    font-size: 11.5px;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    font-size: var(--text-sm);
+    font-weight: 600;
     color: var(--color-text-subtle);
     margin-right: 6px;
 }
 
 .consequence {
     margin: 8px 0 0;
-    font-size: 12.5px;
+    font-size: var(--text-sm);
     line-height: 1.5;
     color: var(--color-text-muted);
 }
@@ -60,7 +58,7 @@
     border-radius: var(--radius-md);
     border: 1px solid var(--color-border-strong);
     background: var(--color-surface);
-    font-size: 14px;
+    font-size: var(--text-md);
     font-weight: 600;
     cursor: pointer;
 }
@@ -87,7 +85,7 @@
     align-items: center;
     gap: 6px;
     min-width: 0;
-    font-size: 13px;
+    font-size: var(--text-md);
     color: var(--color-text-muted);
     overflow-wrap: anywhere;
 }
@@ -110,7 +108,7 @@
 }
 
 .reportNote {
-    font-size: 12.5px;
+    font-size: var(--text-sm);
     color: var(--color-text-muted);
 }
 
@@ -135,15 +133,13 @@
 
 .countValue {
     font-size: 18px;
-    font-weight: 800;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
 
 .countLabel {
-    font-size: 11.5px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-size: var(--text-sm);
+    font-weight: 600;
     color: var(--color-text-subtle);
 }
 
@@ -161,7 +157,7 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 10px;
-    font-size: 12.5px;
+    font-size: var(--text-sm);
     font-weight: 700;
     color: var(--color-warn-text);
 }
@@ -179,7 +175,7 @@
 }
 
 .problemsHead {
-    font-size: 12.5px;
+    font-size: var(--text-sm);
     font-weight: 700;
     margin-bottom: 8px;
 }
@@ -201,7 +197,7 @@
     grid-template-columns: 92px 1fr 2fr;
     gap: 10px;
     align-items: baseline;
-    font-size: 12.5px;
+    font-size: var(--text-sm);
     line-height: 1.45;
 }
 
@@ -239,7 +235,7 @@
     border-radius: var(--radius-md);
     background: var(--color-danger-bg);
     color: var(--color-danger-text);
-    font-size: 12.5px;
+    font-size: var(--text-sm);
     font-weight: 600;
     line-height: 1.45;
 }

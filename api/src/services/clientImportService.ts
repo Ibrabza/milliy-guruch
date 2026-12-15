@@ -25,6 +25,7 @@ import {
   type ImportedRowReport,
 } from '../domain/clientImport.ts';
 import { badRequest } from '../errors.ts';
+import { importMeta, recordAudit } from './audit.ts';
 
 /** Bigger than any client list a wholesaler will hand over, small enough to bound the work. */
 const MAX_ROWS = 5000;
@@ -192,6 +193,7 @@ function extractRows(sheet: unknown[][]): {
  */
 export async function importClients(
   file: Buffer,
+  userId: string,
   options: { dryRun: boolean },
 ): Promise<ClientImportReport> {
   const sheet = await readSheet(file);
@@ -289,6 +291,17 @@ export async function importClients(
     // by a COMMIT with no transaction open. Raising a sentinel uses the helper
     // the way it is built to be used, and the report rides out on the error.
     if (options.dryRun) throw new DryRunComplete(report);
+
+    // One row for the file, not one per client: the act was "imported this
+    // list", and its counts are what somebody checking it later needs.
+    await recordAudit(tx, {
+      userId,
+      action: 'import',
+      entity: 'client',
+      entityId: null,
+      summary: `Импорт клиентов: создано ${created}, обновлено ${updated}, пропущено ${failures.length}`,
+      meta: importMeta({ ...report }),
+    });
 
     return report;
   }).catch((err: unknown) => {

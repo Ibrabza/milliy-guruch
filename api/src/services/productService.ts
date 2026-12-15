@@ -9,7 +9,9 @@
  * adding a join.
  */
 
-import { pool, query } from '../db/pool.ts';
+import type { PoolClient } from 'pg';
+
+import { pool, query, withTransaction } from '../db/pool.ts';
 import {
   PRODUCT_COLUMNS,
   PRODUCT_SORT,
@@ -23,7 +25,8 @@ import type {
   ListProductsQuery,
   UpdateProductInput,
 } from '../schemas/products.ts';
-import { deleteOrSoftDelete, type DeleteOutcome } from './deletion.ts';
+import { deletedVerb, recordAudit } from './audit.ts';
+import { deleteOrSoftDeleteIn, type DeleteOutcome } from './deletion.ts';
 import { Bindings, paginate, type ListResult } from './listQuery.ts';
 import { translateWriteConstraints } from './pgErrors.ts';
 import { getBalancesForProducts } from './stockService.ts';
@@ -185,9 +188,26 @@ async function requireById(id: string): Promise<Product> {
   return product;
 }
 
-export async function create(input: CreateProductInput): Promise<Product> {
+/**
+ * requireById inside a write's transaction. `lock` holds the row until the
+ * transaction ends, so the `before` the audit log records is the state this
+ * write actually replaced.
+ */
+async function requireByIdIn(tx: PoolClient, id: string, lock = false): Promise<Product> {
+  const { rows } = await tx.query<Product>(
+    `SELECT ${PRODUCT_COLUMNS} FROM products p WHERE p.id = $1${lock ? ' FOR UPDATE' : ''}`,
+    [id],
+  );
+  const row = rows[0];
+  if (row === undefined) {
+    throw notFound('Product not found');
+  }
+  return row;
+}
+
+async function insertRow(tx: PoolClient, input: CreateProductInput): Promise<Product> {
   try {
-    const { rows } = await query<Product>(
+    const { rows } = await tx.query<Product>(
       `INSERT INTO products AS p
               (sku, barcode, name, description, category_id, primary_supplier_id,
                unit_of_measure, base_price, default_cost, reorder_point, is_active)
@@ -219,7 +239,11 @@ export async function create(input: CreateProductInput): Promise<Product> {
   }
 }
 
-export async function update(id: string, input: UpdateProductInput): Promise<Product> {
+async function updateRow(
+  tx: PoolClient,
+  id: string,
+  input: UpdateProductInput,
+): Promise<Product> {
   const sets: string[] = [];
   const values: unknown[] = [];
 
@@ -243,13 +267,13 @@ export async function update(id: string, input: UpdateProductInput): Promise<Pro
   if (input.is_active !== undefined) assign('is_active', input.is_active);
 
   if (sets.length === 0) {
-    return requireById(id);
+    return requireByIdIn(tx, id);
   }
 
   values.push(id);
 
   try {
-    const { rows } = await query<Product>(
+    const { rows } = await tx.query<Product>(
       `UPDATE products AS p
           SET ${sets.join(', ')}
         WHERE p.id = $${values.length}
@@ -276,7 +300,66 @@ export async function update(id: string, input: UpdateProductInput): Promise<Pro
  * stock_movements is append-only, so its rows outlive any attempt to tidy up,
  * and the FK from stock_movements.product_id is ON DELETE RESTRICT.
  */
-export async function remove(id: string): Promise<DeleteOutcome> {
-  await requireById(id);
-  return deleteOrSoftDelete('products', id);
+export async function remove(id: string, userId: string): Promise<DeleteOutcome> {
+  return withTransaction(async (tx) => {
+    const before = await requireByIdIn(tx, id);
+    const outcome = await deleteOrSoftDeleteIn(tx, 'products', id);
+    // Retiring an already-retired row changed nothing and was logged the
+    // first time.
+    if (outcome !== 'already_deleted') {
+      await recordAudit(tx, {
+        userId,
+        action: 'delete',
+        entity: 'item',
+        entityId: id,
+        summary: `Товар «${before.name}» ${deletedVerb(outcome)}`,
+        before,
+        meta: { outcome, via: '/api/products' },
+      });
+    }
+    return outcome;
+  });
+}
+
+/* ── writes, each with its audit row ──────────────────────────────────────
+   One transaction per request: the change and its entry in the audit log
+   (src/services/audit.ts) commit together or not at all.
+   ───────────────────────────────────────────────────────────────────────── */
+
+export async function create(input: CreateProductInput, userId: string): Promise<Product> {
+  return withTransaction(async (tx) => {
+    const created = await insertRow(tx, input);
+    await recordAudit(tx, {
+      userId,
+      action: 'create',
+      entity: 'item',
+      entityId: created.id,
+      summary: `Товар «${created.name}» создан`,
+      after: created,
+      meta: { via: '/api/products' },
+    });
+    return created;
+  });
+}
+
+export async function update(
+  id: string,
+  input: UpdateProductInput,
+  userId: string,
+): Promise<Product> {
+  return withTransaction(async (tx) => {
+    const before = await requireByIdIn(tx, id, true);
+    const updated = await updateRow(tx, id, input);
+    await recordAudit(tx, {
+      userId,
+      action: 'update',
+      entity: 'item',
+      entityId: id,
+      summary: `Товар «${before.name}» изменён`,
+      before,
+      after: updated,
+      meta: { via: '/api/products' },
+    });
+    return updated;
+  });
 }

@@ -1,8 +1,10 @@
 import { observer } from 'mobx-react-lite';
 import { useState } from 'react';
+import { LuPackage, LuReceipt, LuUsers, LuWheat } from 'react-icons/lu';
 
 import Button from '../../shared/ui/Button/Button.tsx';
 import Field from '../../shared/ui/Field/Field.tsx';
+import Icon from '../../shared/ui/Icon/Icon.tsx';
 import Input from '../../shared/ui/Input/Input.tsx';
 import { useStore } from '../../stores/useStore.ts';
 import styles from './Login.module.css';
@@ -20,6 +22,35 @@ function Login() {
 
   return (
     <div className={styles.screen}>
+      {/* Desktop only: what this place is, before the form asks for anything. */}
+      <aside className={styles.hero} aria-hidden>
+        <div className={styles.heroBrand}>
+          <div className={styles.heroMark}>
+            <Icon glyph={LuWheat} size={24} strokeWidth={2} />
+          </div>
+          Milliy Guruch MChJ
+        </div>
+        <div className={styles.heroBody}>
+          <h1 className={styles.heroTitle}>Склад, продажи и расчёты — в одном месте</h1>
+          <ul className={styles.heroList}>
+            <li>
+              <Icon glyph={LuPackage} size={20} strokeWidth={1.75} />
+              Остатки товара и поступления
+            </li>
+            <li>
+              <Icon glyph={LuReceipt} size={20} strokeWidth={1.75} />
+              Продажи и оплаты
+            </li>
+            <li>
+              <Icon glyph={LuUsers} size={20} strokeWidth={1.75} />
+              Долги клиентов и поставщиков
+            </li>
+          </ul>
+        </div>
+        <div className={styles.heroFoot}>© {new Date().getFullYear()} Milliy Guruch</div>
+      </aside>
+
+      <main className={styles.formSide}>
       <form
         className={styles.card}
         onSubmit={(event) => {
@@ -28,13 +59,15 @@ function Login() {
         }}
       >
         <div className={styles.brand}>
-          <div aria-hidden className={styles.mark} />
+          <div aria-hidden className={styles.mark}>
+            <Icon glyph={LuWheat} size={20} strokeWidth={2} />
+          </div>
           Milliy Guruch MChJ
         </div>
 
         <div>
-          <div className={styles.title}>Вход</div>
-          <div className={styles.subtitle}>Войдите, чтобы продолжить</div>
+          <h2 className={styles.title}>Вход в систему</h2>
+          <div className={styles.subtitle}>Введите электронную почту и пароль</div>
         </div>
 
         {auth.error && (
@@ -90,6 +123,7 @@ function Login() {
           text={auth.submitting ? 'Вход…' : 'Войти'}
         />
       </form>
+      </main>
     </div>
   );
 }

@@ -8,6 +8,8 @@ covering the screen you are building. Everything else is reference.
 | **[api.md](./api.md)** | Auth, the error envelope, users, warehouses. The conventions every other endpoint inherits. |
 | **[wholesale-api.md](./wholesale-api.md)** | The counter: items, deliveries, clients, sales, suppliers, payments. |
 | **[staff-expenses-api.md](./staff-expenses-api.md)** | Staff and company expenses, with the filter contract. |
+| **[statistics-api.md](./statistics-api.md)** | The statistics dashboard: KPI tiles, trends, pies — every `/api/stats/*` endpoint, with example responses and how to chart each. Filters by client / supplier / item type / staff, and `/series` for a chart with toggled lines. |
+| **[audit-log-api.md](./audit-log-api.md)** | The audit log: who changed what and when, with before/after. Root permission only. |
 | **[imports.md](./imports.md)** | **All six Excel imports** — start here. The shared contract, and which import to use. |
 | [client-import.md](./client-import.md) | Client balances file (specifics only). |
 | [supplier-import.md](./supplier-import.md) | The three supplier files (specifics only). |
@@ -126,6 +128,8 @@ Generated from the live route table.
 | POST | `/api/{warehouses,products,suppliers,customers}` | root_admin |
 | PATCH, DELETE | `/api/{warehouses,products,suppliers,customers}/:id` | **root permission** |
 | GET | `/api/settings` | session |
+| GET | `/api/stats/{dashboard,overview,sales-trend,cash-flow,sales-by-type,top-items,top-clients,debtors,purchases-by-supplier,expenses-breakdown,inventory,series,filters}` | root permission — read-only aggregates |
+| GET | `/api/audit-logs`, `/api/audit-logs/:id` | **root permission** — read-only |
 | PATCH | `/api/settings` | **root permission** |
 
 The rule behind the table: **adding is the day job, rewriting is not.** Anyone

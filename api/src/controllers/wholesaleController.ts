@@ -69,7 +69,7 @@ export async function createItemType(
   req: Request<ParamsDictionary, unknown, CreateItemTypeInput>,
   res: Response,
 ): Promise<void> {
-  res.status(201).json({ itemType: await wholesaleService.createItemType(req.body) });
+  res.status(201).json({ itemType: await wholesaleService.createItemType(req.body, actorId(req)) });
 }
 
 /** POST /api/wholesale/items */
@@ -77,7 +77,7 @@ export async function createItem(
   req: Request<ParamsDictionary, unknown, CreateItemInput>,
   res: Response,
 ): Promise<void> {
-  res.status(201).json({ item: await wholesaleService.createItem(req.body) });
+  res.status(201).json({ item: await wholesaleService.createItem(req.body, actorId(req)) });
 }
 
 /** PATCH /api/wholesale/items/:id */
@@ -85,7 +85,7 @@ export async function updateItem(
   req: Request<IdParams, unknown, UpdateItemInput>,
   res: Response,
 ): Promise<void> {
-  res.json({ item: await wholesaleService.updateItem(req.params.id, req.body) });
+  res.json({ item: await wholesaleService.updateItem(req.params.id, req.body, actorId(req)) });
 }
 
 /**
@@ -99,7 +99,11 @@ export async function updateItemMinQty(
   req: Request<IdParams, unknown, UpdateItemMinQtyInput>,
   res: Response,
 ): Promise<void> {
-  const item = await wholesaleService.updateItem(req.params.id, { minQty: req.body.minQty });
+  const item = await wholesaleService.updateItem(
+    req.params.id,
+    { minQty: req.body.minQty },
+    actorId(req),
+  );
   res.json({ item });
 }
 
@@ -122,7 +126,7 @@ export async function createClient(
   req: Request<ParamsDictionary, unknown, CreateClientInput>,
   res: Response,
 ): Promise<void> {
-  res.status(201).json({ client: await wholesaleService.createClient(req.body) });
+  res.status(201).json({ client: await wholesaleService.createClient(req.body, actorId(req)) });
 }
 
 /** POST /api/wholesale/sales — returns the sale and every item it decremented. */
@@ -158,12 +162,13 @@ export async function updateItemType(
   req: Request<IdParams, unknown, UpdateItemTypeInput>,
   res: Response,
 ): Promise<void> {
-  res.json({ itemType: await wholesaleService.updateItemType(req.params.id, req.body) });
+  const itemType = await wholesaleService.updateItemType(req.params.id, req.body, actorId(req));
+  res.json({ itemType });
 }
 
 /** DELETE /api/wholesale/item-types/:id */
 export async function deleteItemType(req: Request<IdParams>, res: Response): Promise<void> {
-  await wholesaleService.deleteItemType(req.params.id);
+  await wholesaleService.deleteItemType(req.params.id, actorId(req));
   res.status(204).end();
 }
 
@@ -175,7 +180,7 @@ export async function deleteItemType(req: Request<IdParams>, res: Response): Pro
  * on history they did not ask about.
  */
 export async function deleteItem(req: Request<IdParams>, res: Response): Promise<void> {
-  await wholesaleService.deleteItem(req.params.id);
+  await wholesaleService.deleteItem(req.params.id, actorId(req));
   res.status(204).end();
 }
 
@@ -184,12 +189,12 @@ export async function updateClient(
   req: Request<IdParams, unknown, UpdateClientInput>,
   res: Response,
 ): Promise<void> {
-  res.json({ client: await wholesaleService.updateClient(req.params.id, req.body) });
+  res.json({ client: await wholesaleService.updateClient(req.params.id, req.body, actorId(req)) });
 }
 
 /** DELETE /api/wholesale/clients/:id */
 export async function deleteClient(req: Request<IdParams>, res: Response): Promise<void> {
-  await wholesaleService.deleteClient(req.params.id);
+  await wholesaleService.deleteClient(req.params.id, actorId(req));
   res.status(204).end();
 }
 
@@ -230,12 +235,13 @@ export async function updatePayment(
   req: Request<IdParams, unknown, UpdatePaymentInput>,
   res: Response,
 ): Promise<void> {
-  res.json({ payment: await wholesaleService.updatePayment(req.params.id, req.body) });
+  const payment = await wholesaleService.updatePayment(req.params.id, req.body, actorId(req));
+  res.json({ payment });
 }
 
 /** DELETE /api/wholesale/payments/:id */
 export async function deletePayment(req: Request<IdParams>, res: Response): Promise<void> {
-  await wholesaleService.deletePayment(req.params.id);
+  await wholesaleService.deletePayment(req.params.id, actorId(req));
   res.status(204).end();
 }
 
@@ -276,7 +282,7 @@ export async function createSupplier(
   req: Request<ParamsDictionary, unknown, CreateSupplierInput>,
   res: Response,
 ): Promise<void> {
-  res.status(201).json({ supplier: await wholesaleService.createSupplier(req.body) });
+  res.status(201).json({ supplier: await wholesaleService.createSupplier(req.body, actorId(req)) });
 }
 
 /** PATCH /api/wholesale/suppliers/:id */
@@ -284,12 +290,13 @@ export async function updateSupplier(
   req: Request<IdParams, unknown, UpdateSupplierInput>,
   res: Response,
 ): Promise<void> {
-  res.json({ supplier: await wholesaleService.updateSupplier(req.params.id, req.body) });
+  const supplier = await wholesaleService.updateSupplier(req.params.id, req.body, actorId(req));
+  res.json({ supplier });
 }
 
 /** DELETE /api/wholesale/suppliers/:id */
 export async function deleteSupplier(req: Request<IdParams>, res: Response): Promise<void> {
-  await wholesaleService.deleteSupplier(req.params.id);
+  await wholesaleService.deleteSupplier(req.params.id, actorId(req));
   res.status(204).end();
 }
 
@@ -307,12 +314,17 @@ export async function updateSupplierPayment(
   req: Request<IdParams, unknown, UpdateSupplierPaymentInput>,
   res: Response,
 ): Promise<void> {
-  res.json({ payment: await wholesaleService.updateSupplierPayment(req.params.id, req.body) });
+  const payment = await wholesaleService.updateSupplierPayment(
+    req.params.id,
+    req.body,
+    actorId(req),
+  );
+  res.json({ payment });
 }
 
 /** DELETE /api/wholesale/supplier-payments/:id */
 export async function deleteSupplierPayment(req: Request<IdParams>, res: Response): Promise<void> {
-  await wholesaleService.deleteSupplierPayment(req.params.id);
+  await wholesaleService.deleteSupplierPayment(req.params.id, actorId(req));
   res.status(204).end();
 }
 
@@ -396,7 +408,9 @@ export async function importClients(
     throw badRequest('Файл не получен. Отправьте .xlsx в теле запроса.');
   }
 
-  res.json(await clientImportService.importClients(file, { dryRun: req.query.dryRun }));
+  res.json(
+    await clientImportService.importClients(file, actorId(req), { dryRun: req.query.dryRun }),
+  );
 }
 
 /**
@@ -439,7 +453,7 @@ export async function importSupplierBalances(
   res: Response,
 ): Promise<void> {
   res.json(
-    await supplierImportService.importSupplierBalances(uploadedFile(req), {
+    await supplierImportService.importSupplierBalances(uploadedFile(req), actorId(req), {
       dryRun: req.query.dryRun,
     }),
   );

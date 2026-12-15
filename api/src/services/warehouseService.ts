@@ -3,7 +3,9 @@
  * is in this file; the route and controller layers above it contain no SQL.
  */
 
-import { query } from '../db/pool.ts';
+import type { PoolClient } from 'pg';
+
+import { query, withTransaction } from '../db/pool.ts';
 import { WAREHOUSE_COLUMNS, WAREHOUSE_SORT, type Warehouse } from '../domain/warehouse.ts';
 import { notFound } from '../errors.ts';
 import type {
@@ -11,6 +13,7 @@ import type {
   ListWarehousesQuery,
   UpdateWarehouseInput,
 } from '../schemas/warehouses.ts';
+import { recordAudit } from './audit.ts';
 import { Bindings, paginate, type ListResult } from './listQuery.ts';
 import { translateDeleteRestriction, translateUniqueViolation } from './pgErrors.ts';
 
@@ -75,9 +78,26 @@ async function requireById(id: string): Promise<Warehouse> {
   return warehouse;
 }
 
-export async function create(input: CreateWarehouseInput): Promise<Warehouse> {
+/**
+ * requireById inside a write's transaction. `lock` holds the row until the
+ * transaction ends, so the `before` the audit log records is the state this
+ * write actually replaced.
+ */
+async function requireByIdIn(tx: PoolClient, id: string, lock = false): Promise<Warehouse> {
+  const { rows } = await tx.query<Warehouse>(
+    `SELECT ${WAREHOUSE_COLUMNS} FROM warehouses w WHERE w.id = $1${lock ? ' FOR UPDATE' : ''}`,
+    [id],
+  );
+  const row = rows[0];
+  if (row === undefined) {
+    throw notFound('Warehouse not found');
+  }
+  return row;
+}
+
+async function insertRow(tx: PoolClient, input: CreateWarehouseInput): Promise<Warehouse> {
   try {
-    const { rows } = await query<Warehouse>(
+    const { rows } = await tx.query<Warehouse>(
       // Aliased so RETURNING can use the same qualified column list as every
       // other read. Postgres allows the alias on INSERT and UPDATE alike.
       `INSERT INTO warehouses AS w (code, name, address, is_active)
@@ -104,7 +124,11 @@ export async function create(input: CreateWarehouseInput): Promise<Warehouse> {
  * untouched -- a distinction `input.address ?? existing.address` would destroy,
  * and the reason this checks `in` rather than `!== undefined`.
  */
-export async function update(id: string, input: UpdateWarehouseInput): Promise<Warehouse> {
+async function updateRow(
+  tx: PoolClient,
+  id: string,
+  input: UpdateWarehouseInput,
+): Promise<Warehouse> {
   const sets: string[] = [];
   const values: unknown[] = [];
 
@@ -121,13 +145,13 @@ export async function update(id: string, input: UpdateWarehouseInput): Promise<W
   // The schema's refine() guarantees a non-empty body, but the SET list is
   // built dynamically and an empty one is a syntax error rather than a no-op.
   if (sets.length === 0) {
-    return requireById(id);
+    return requireByIdIn(tx, id);
   }
 
   values.push(id);
 
   try {
-    const { rows } = await query<Warehouse>(
+    const { rows } = await tx.query<Warehouse>(
       `UPDATE warehouses AS w
           SET ${sets.join(', ')}
         WHERE w.id = $${values.length}
@@ -169,18 +193,71 @@ export async function update(id: string, input: UpdateWarehouseInput): Promise<W
  * -- and would still be a TOCTOU race, since a receipt can be posted between
  * the probe and the delete.
  */
-export async function remove(id: string): Promise<void> {
-  // Establishes 404-vs-409: without it, deleting a warehouse that never existed
-  // and deleting one that is in use are indistinguishable at the DELETE.
-  await requireById(id);
+export async function remove(id: string, userId: string): Promise<void> {
+  await withTransaction(async (tx) => {
+    // Establishes 404-vs-409: without it, deleting a warehouse that never
+    // existed and deleting one that is in use are indistinguishable at the
+    // DELETE.
+    const before = await requireByIdIn(tx, id, true);
 
-  try {
-    await query('DELETE FROM warehouses WHERE id = $1', [id]);
-  } catch (err) {
-    translateDeleteRestriction(
-      err,
-      'This warehouse is referenced by existing documents and cannot be deleted. ' +
-        'Set is_active to false to retire it instead.',
-    );
-  }
+    try {
+      await tx.query('DELETE FROM warehouses WHERE id = $1', [id]);
+    } catch (err) {
+      translateDeleteRestriction(
+        err,
+        'This warehouse is referenced by existing documents and cannot be deleted. ' +
+          'Set is_active to false to retire it instead.',
+      );
+    }
+
+    await recordAudit(tx, {
+      userId,
+      action: 'delete',
+      entity: 'warehouse',
+      entityId: id,
+      summary: `Склад «${before.name}» удалён`,
+      before,
+    });
+  });
+}
+
+/* ── writes, each with its audit row ──────────────────────────────────────
+   One transaction per request: the change and its entry in the audit log
+   (src/services/audit.ts) commit together or not at all.
+   ───────────────────────────────────────────────────────────────────────── */
+
+export async function create(input: CreateWarehouseInput, userId: string): Promise<Warehouse> {
+  return withTransaction(async (tx) => {
+    const created = await insertRow(tx, input);
+    await recordAudit(tx, {
+      userId,
+      action: 'create',
+      entity: 'warehouse',
+      entityId: created.id,
+      summary: `Склад «${created.name}» создан`,
+      after: created,
+    });
+    return created;
+  });
+}
+
+export async function update(
+  id: string,
+  input: UpdateWarehouseInput,
+  userId: string,
+): Promise<Warehouse> {
+  return withTransaction(async (tx) => {
+    const before = await requireByIdIn(tx, id, true);
+    const updated = await updateRow(tx, id, input);
+    await recordAudit(tx, {
+      userId,
+      action: 'update',
+      entity: 'warehouse',
+      entityId: id,
+      summary: `Склад «${before.name}» изменён`,
+      before,
+      after: updated,
+    });
+    return updated;
+  });
 }

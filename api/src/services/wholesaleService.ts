@@ -28,6 +28,7 @@ import {
   type SupplierBalance,
   type SupplierPayment,
 } from '../domain/wholesale.ts';
+import { formatMoney } from '../domain/audit.ts';
 import { clientBalanceOf, type ClientBalance } from '../domain/clientBalance.ts';
 import { formatSaleMessage } from '../domain/saleNotification.ts';
 import { badRequest, conflict, notFound } from '../errors.ts';
@@ -50,7 +51,8 @@ import type {
   UpdateSupplierInput,
   UpdateSupplierPaymentInput,
 } from '../schemas/wholesale.ts';
-import { deleteOrSoftDelete, type DeleteOutcome } from './deletion.ts';
+import { deletedVerb, nameOf, recordAudit } from './audit.ts';
+import { deleteOrSoftDeleteIn, type DeleteOutcome } from './deletion.ts';
 import { sendMessage } from './telegram.ts';
 import { isPgError, translateDeleteRestriction, UNIQUE_VIOLATION } from './pgErrors.ts';
 import { InsufficientStockError, UnknownProductError } from './stockErrors.ts';
@@ -93,6 +95,16 @@ function first<T>(rows: T[], what: string): T {
   const row = rows[0];
   if (row === undefined) throw new Error(`Ожидалась строка результата: ${what}`);
   return row;
+}
+
+/**
+ * What a sale comes to, for the audit summary. Decimal rather than a float sum:
+ * 0.1 kg at 3 сум ten times must say 3, not 2.9999999999999996.
+ */
+function saleTotal(items: { qty: number; price: number }[]): string {
+  return items
+    .reduce((sum, line) => sum.plus(new Decimal(line.qty).times(line.price)), new Decimal(0))
+    .toString();
 }
 
 /* ── defaults ─────────────────────────────────────────────────────────────
@@ -454,12 +466,26 @@ export async function listPayments(): Promise<Payment[]> {
 
 /* ── writes ───────────────────────────────────────────────────────────── */
 
-export async function createItemType(input: CreateItemTypeInput): Promise<ItemType> {
-  const { rows } = await query<ItemType>(
-    `INSERT INTO product_categories (name) VALUES ($1) RETURNING id, name`,
-    [input.name],
-  );
-  return first(rows, 'item type');
+export async function createItemType(
+  input: CreateItemTypeInput,
+  userId: string,
+): Promise<ItemType> {
+  return withTransaction(async (tx) => {
+    const { rows } = await tx.query<ItemType>(
+      `INSERT INTO product_categories (name) VALUES ($1) RETURNING id, name`,
+      [input.name],
+    );
+    const created = first(rows, 'item type');
+    await recordAudit(tx, {
+      userId,
+      action: 'create',
+      entity: 'item_type',
+      entityId: created.id,
+      summary: `Тип товара «${created.name}» создан`,
+      after: created,
+    });
+    return created;
+  });
 }
 
 /**
@@ -467,7 +493,7 @@ export async function createItemType(input: CreateItemTypeInput): Promise<ItemTy
  * consequences of what happens to it later, so there is nothing to type in
  * here that would not immediately be a guess.
  */
-export async function createItem(input: CreateItemInput): Promise<Item> {
+export async function createItem(input: CreateItemInput, userId: string): Promise<Item> {
   return withTransaction(async (tx) => {
     const category = await tx.query(`SELECT 1 FROM product_categories WHERE id = $1`, [
       input.typeId,
@@ -483,7 +509,16 @@ export async function createItem(input: CreateItemInput): Promise<Item> {
        RETURNING id, name, category_id, unit_of_measure, base_price, reorder_point, 0 AS quantity`,
       [sku, input.name, input.typeId, UNIT_TO_DB[input.unit]],
     );
-    return toItem(first(rows, 'item'));
+    const created = toItem(first(rows, 'item'));
+    await recordAudit(tx, {
+      userId,
+      action: 'create',
+      entity: 'item',
+      entityId: created.id,
+      summary: `Товар «${created.name}» создан`,
+      after: created,
+    });
+    return created;
   });
 }
 
@@ -561,46 +596,90 @@ export async function createIncome(
       [input.itemId, input.price],
     );
 
-    return {
-      income: {
-        id: lineId,
-        itemId: input.itemId,
-        qty: input.qty,
-        price: input.price,
-        date: input.date,
-        supplierId,
-        paidAtIncome,
-      },
-      item: toItem(first(updated.rows, 'item')),
+    const income: Income = {
+      id: lineId,
+      itemId: input.itemId,
+      qty: input.qty,
+      price: input.price,
+      date: input.date,
+      supplierId,
+      paidAtIncome,
     };
+    const item = toItem(first(updated.rows, 'item'));
+
+    await recordAudit(tx, {
+      userId,
+      action: 'create',
+      entity: 'income',
+      entityId: lineId,
+      summary: await incomeSummary(tx, `Поступление #${lineId}`, income, item.name),
+      after: income,
+    });
+
+    return { income, item };
   });
 }
 
-export async function createClient(input: CreateClientInput): Promise<Client> {
+/**
+ * "Поступление #5: «Рис» 100 × 10 000 = 1 000 000 от «Рисовый двор»". The
+ * supplier is read here rather than passed in because every caller has only
+ * its id.
+ */
+async function incomeSummary(
+  tx: PoolClient,
+  head: string,
+  income: Income,
+  itemName: string,
+): Promise<string> {
+  const total = new Decimal(income.qty).times(income.price).toString();
+  const supplier = await nameOf(tx, 'suppliers', income.supplierId);
+  return (
+    `${head}: «${itemName}» ${formatMoney(income.qty)} × ${formatMoney(income.price)} = ` +
+    `${formatMoney(total)} от «${supplier}»`
+  );
+}
+
+interface ClientRow {
+  id: string;
+  name: string;
+  phone: string | null;
+  opening_trade_total: string;
+  opening_paid: string;
+}
+
+const CLIENT_RETURNING = 'id, name, phone, opening_trade_total, opening_paid';
+
+function toClient(row: ClientRow): Client {
+  return {
+    id: row.id,
+    name: row.name,
+    phone: row.phone ?? '',
+    // Read back rather than hardcoded to 0. They are 0 by column default, and
+    // a literal here would be a second statement of that fact -- one that
+    // would quietly start lying if the default ever changed.
+    openingTradeTotal: toNumber(row.opening_trade_total),
+    openingPaid: toNumber(row.opening_paid),
+  };
+}
+
+export async function createClient(input: CreateClientInput, userId: string): Promise<Client> {
   return withTransaction(async (tx) => {
     const code = await nextCustomerCode(tx);
-    const { rows } = await tx.query<{
-      id: string;
-      name: string;
-      phone: string | null;
-      opening_trade_total: string;
-      opening_paid: string;
-    }>(
+    const { rows } = await tx.query<ClientRow>(
       `INSERT INTO customers (code, name, phone) VALUES ($1, $2, $3)
-       RETURNING id, name, phone, opening_trade_total, opening_paid`,
+       RETURNING ${CLIENT_RETURNING}`,
       [code, input.name, input.phone],
     );
-    const created = first(rows, 'client');
-    return {
-      id: created.id,
-      name: created.name,
-      phone: created.phone ?? '',
-      // Read back rather than hardcoded to 0. They are 0 by column default, and
-      // a literal here would be a second statement of that fact -- one that
-      // would quietly start lying if the default ever changed.
-      openingTradeTotal: toNumber(created.opening_trade_total),
-      openingPaid: toNumber(created.opening_paid),
-    };
+    const created = toClient(first(rows, 'client'));
+    await recordAudit(tx, {
+      userId,
+      action: 'create',
+      entity: 'client',
+      entityId: created.id,
+      summary: `Клиент «${created.name}» создан`,
+      after: created,
+    });
+    return created;
   });
 }
 
@@ -701,21 +780,29 @@ export async function createSale(
       [input.items.map((line) => line.itemId)],
     );
 
-    return {
-      sale: {
-        id: orderId,
-        clientId: input.clientId,
-        date: input.date,
-        paidAtSale: input.paidAtSale,
-        items: input.items.map((line) => ({
-          itemId: line.itemId,
-          qty: line.qty,
-          price: line.price,
-        })),
-      },
-      items: touched.rows.map(toItem),
-      clientName: first(customer.rows, 'client').name,
+    const sale: Sale = {
+      id: orderId,
+      clientId: input.clientId,
+      date: input.date,
+      paidAtSale: input.paidAtSale,
+      items: input.items.map((line) => ({
+        itemId: line.itemId,
+        qty: line.qty,
+        price: line.price,
+      })),
     };
+    const clientName = first(customer.rows, 'client').name;
+
+    await recordAudit(tx, {
+      userId,
+      action: 'create',
+      entity: 'sale',
+      entityId: orderId,
+      summary: `Продажа #${orderId} клиенту «${clientName}» на ${formatMoney(saleTotal(sale.items))}`,
+      after: sale,
+    });
+
+    return { sale, items: touched.rows.map(toItem), clientName };
   });
 
   /**
@@ -828,25 +915,51 @@ export async function createPayment(
   input: CreatePaymentInput,
   userId: string,
 ): Promise<Payment> {
-  const customer = await query(`SELECT 1 FROM customers WHERE id = $1 AND deleted_at IS NULL`, [
-    input.clientId,
-  ]);
-  if (customer.rowCount === 0) throw notFound('Клиент не найден');
+  return withTransaction(async (tx) => {
+    const customer = await tx.query<{ name: string }>(
+      `SELECT name FROM customers WHERE id = $1 AND deleted_at IS NULL`,
+      [input.clientId],
+    );
+    if (customer.rowCount === 0) throw notFound('Клиент не найден');
 
-  const { rows } = await query<{ id: string; amount: string; paid_on: Date }>(
-    `INSERT INTO customer_payments (customer_id, amount, paid_on, created_by)
-     VALUES ($1, $2, $3, $4)
-     RETURNING id, amount, paid_on`,
-    [input.clientId, input.amount, input.date, userId],
-  );
+    const { rows } = await tx.query<PaymentRow>(
+      `INSERT INTO customer_payments (customer_id, amount, paid_on, created_by)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, customer_id, amount, paid_on`,
+      [input.clientId, input.amount, input.date, userId],
+    );
 
-  const created = first(rows, 'payment');
+    const created = toPayment(first(rows, 'payment'));
+    await recordAudit(tx, {
+      userId,
+      action: 'create',
+      entity: 'client_payment',
+      entityId: created.id,
+      summary: paymentSummary(created, first(customer.rows, 'client').name),
+      after: created,
+    });
+    return created;
+  });
+}
+
+interface PaymentRow {
+  id: string;
+  customer_id: string;
+  amount: string;
+  paid_on: Date;
+}
+
+function toPayment(row: PaymentRow): Payment {
   return {
-    id: created.id,
-    clientId: input.clientId,
-    amount: toNumber(created.amount),
-    date: toIsoDate(created.paid_on),
+    id: row.id,
+    clientId: row.customer_id,
+    amount: toNumber(row.amount),
+    date: toIsoDate(row.paid_on),
   };
+}
+
+function paymentSummary(payment: Payment, clientName: string, verb = ''): string {
+  return `Оплата #${payment.id} от клиента «${clientName}» на ${formatMoney(payment.amount)}${verb}`;
 }
 
 /* ── edits and deletions ──────────────────────────────────────────────────
@@ -1034,21 +1147,44 @@ async function readItems(tx: PoolClient, productIds: string[]): Promise<Item[]> 
 
 /* ── item types ───────────────────────────────────────────────────────── */
 
-export async function updateItemType(id: string, input: UpdateItemTypeInput): Promise<ItemType> {
-  try {
-    const { rows } = await query<ItemType>(
-      `UPDATE product_categories SET name = $2 WHERE id = $1 RETURNING id, name`,
-      [id, input.name],
+export async function updateItemType(
+  id: string,
+  input: UpdateItemTypeInput,
+  userId: string,
+): Promise<ItemType> {
+  return withTransaction(async (tx) => {
+    const existing = await tx.query<ItemType>(
+      `SELECT id, name FROM product_categories WHERE id = $1 FOR UPDATE`,
+      [id],
     );
+    const before = existing.rows[0];
+    if (before === undefined) throw notFound('Тип товара не найден');
 
-    if (rows.length === 0) throw notFound('Тип товара не найден');
-    return first(rows, 'item type');
-  } catch (err) {
-    if (isPgError(err, UNIQUE_VIOLATION)) {
-      throw conflict('Тип товара с таким названием уже существует', 'name');
+    let updated: ItemType;
+    try {
+      const { rows } = await tx.query<ItemType>(
+        `UPDATE product_categories SET name = $2 WHERE id = $1 RETURNING id, name`,
+        [id, input.name],
+      );
+      updated = first(rows, 'item type');
+    } catch (err) {
+      if (isPgError(err, UNIQUE_VIOLATION)) {
+        throw conflict('Тип товара с таким названием уже существует', 'name');
+      }
+      throw err;
     }
-    throw err;
-  }
+
+    await recordAudit(tx, {
+      userId,
+      action: 'update',
+      entity: 'item_type',
+      entityId: id,
+      summary: `Тип товара «${before.name}» переименован в «${updated.name}»`,
+      before,
+      after: updated,
+    });
+    return updated;
+  });
 }
 
 /**
@@ -1057,13 +1193,28 @@ export async function updateItemType(id: string, input: UpdateItemTypeInput): Pr
  * "delete a type that is in use" into a 409 rather than a cascade that would
  * take the catalogue with it.
  */
-export async function deleteItemType(id: string): Promise<void> {
-  try {
-    const { rowCount } = await query(`DELETE FROM product_categories WHERE id = $1`, [id]);
-    if (rowCount === 0) throw notFound('Тип товара не найден');
-  } catch (err) {
-    translateDeleteRestriction(err, 'Этот тип используется товарами и не может быть удалён');
-  }
+export async function deleteItemType(id: string, userId: string): Promise<void> {
+  await withTransaction(async (tx) => {
+    try {
+      const { rows } = await tx.query<ItemType>(
+        `DELETE FROM product_categories WHERE id = $1 RETURNING id, name`,
+        [id],
+      );
+      const before = rows[0];
+      if (before === undefined) throw notFound('Тип товара не найден');
+
+      await recordAudit(tx, {
+        userId,
+        action: 'delete',
+        entity: 'item_type',
+        entityId: id,
+        summary: `Тип товара «${before.name}» удалён`,
+        before,
+      });
+    } catch (err) {
+      translateDeleteRestriction(err, 'Этот тип используется товарами и не может быть удалён');
+    }
+  });
 }
 
 /* ── items ────────────────────────────────────────────────────────────── */
@@ -1077,8 +1228,21 @@ export async function deleteItemType(id: string): Promise<void> {
  * "changing a record that exists" is easier to reason about, and to explain to
  * whoever is being told they cannot do it, than a per-field carve-out.
  */
-export async function updateItem(id: string, input: UpdateItemInput): Promise<Item> {
+export async function updateItem(
+  id: string,
+  input: UpdateItemInput,
+  userId: string,
+): Promise<Item> {
   return withTransaction(async (tx) => {
+    // Locked so the `before` the log records is the state this edit replaced,
+    // not one a concurrent edit had already moved on from.
+    const locked = await tx.query(
+      `SELECT 1 FROM products WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
+      [id],
+    );
+    if (locked.rowCount === 0) throw notFound('Товар не найден');
+    const before = await readItem(tx, id);
+
     if (input.typeId !== undefined) {
       const category = await tx.query(`SELECT 1 FROM product_categories WHERE id = $1`, [
         input.typeId,
@@ -1117,7 +1281,25 @@ export async function updateItem(id: string, input: UpdateItemInput): Promise<It
     );
 
     if (rowCount === 0) throw notFound('Товар не найден');
-    return readItem(tx, id);
+    const after = await readItem(tx, id);
+
+    // The threshold-only edit is the one an accountant makes (PATCH
+    // /items/:id/min-qty) and the commonest entry in the log, so it gets a line
+    // that says what moved rather than a generic "изменён".
+    const onlyMinQty = Object.keys(input).every((key) => key === 'minQty');
+    await recordAudit(tx, {
+      userId,
+      action: 'update',
+      entity: 'item',
+      entityId: id,
+      summary: onlyMinQty
+        ? `Порог остатка товара «${after.name}»: ` +
+          `${formatMoney(before.minQty)} → ${formatMoney(after.minQty)}`
+        : `Товар «${before.name}» изменён`,
+      before,
+      after,
+    });
+    return after;
   });
 }
 
@@ -1130,13 +1312,55 @@ export async function updateItem(id: string, input: UpdateItemInput): Promise<It
  * simply stops being listed. Its stock is not written off; that is a write-off,
  * which is a different statement about the world.
  */
-export async function deleteItem(id: string): Promise<DeleteOutcome> {
-  return deleteOrSoftDelete('products', id);
+export async function deleteItem(id: string, userId: string): Promise<DeleteOutcome> {
+  return withTransaction(async (tx) => {
+    // Read before the delete: after a hard delete there is nothing left to read.
+    // A missing row is left for deleteOrSoftDeleteIn to 404 on, in its words.
+    const exists = await tx.query(`SELECT 1 FROM products WHERE id = $1`, [id]);
+    const before = exists.rowCount === 0 ? null : await readItem(tx, id);
+
+    const outcome = await deleteOrSoftDeleteIn(tx, 'products', id);
+    await auditDelete(tx, userId, 'item', id, outcome, before, (verb) =>
+      `Товар «${before?.name ?? `#${id}`}» ${verb}`,
+    );
+    return outcome;
+  });
+}
+
+/**
+ * The log row for a delete that went through deleteOrSoftDeleteIn.
+ *
+ * An `already_deleted` outcome changed nothing -- the row was retired by an
+ * earlier request, which logged it then -- so it is not logged again.
+ */
+async function auditDelete(
+  tx: PoolClient,
+  userId: string,
+  entity: 'item' | 'client' | 'supplier',
+  id: string,
+  outcome: DeleteOutcome,
+  before: unknown,
+  summary: (verb: string) => string,
+): Promise<void> {
+  if (outcome === 'already_deleted') return;
+  await recordAudit(tx, {
+    userId,
+    action: 'delete',
+    entity,
+    entityId: id,
+    summary: summary(deletedVerb(outcome)),
+    before,
+    meta: { outcome },
+  });
 }
 
 /* ── clients ──────────────────────────────────────────────────────────── */
 
-export async function updateClient(id: string, input: UpdateClientInput): Promise<Client> {
+export async function updateClient(
+  id: string,
+  input: UpdateClientInput,
+  userId: string,
+): Promise<Client> {
   const sets: string[] = [];
   const values: unknown[] = [id];
 
@@ -1151,28 +1375,36 @@ export async function updateClient(id: string, input: UpdateClientInput): Promis
 
   if (sets.length === 0) throw badRequest('Нечего обновлять');
 
-  const { rows } = await query<{
-    id: string;
-    name: string;
-    phone: string | null;
-    opening_trade_total: string;
-    opening_paid: string;
-  }>(
-    `UPDATE customers SET ${sets.join(', ')}
-      WHERE id = $1 AND deleted_at IS NULL
-      RETURNING id, name, phone, opening_trade_total, opening_paid`,
-    values,
-  );
+  return withTransaction(async (tx) => {
+    const existing = await tx.query<ClientRow>(
+      `SELECT ${CLIENT_RETURNING} FROM customers
+        WHERE id = $1 AND deleted_at IS NULL
+          FOR UPDATE`,
+      [id],
+    );
+    const row = existing.rows[0];
+    if (row === undefined) throw notFound('Клиент не найден');
+    const before = toClient(row);
 
-  if (rows.length === 0) throw notFound('Клиент не найден');
-  const updated = first(rows, 'client');
-  return {
-    id: updated.id,
-    name: updated.name,
-    phone: updated.phone ?? '',
-    openingTradeTotal: toNumber(updated.opening_trade_total),
-    openingPaid: toNumber(updated.opening_paid),
-  };
+    const { rows } = await tx.query<ClientRow>(
+      `UPDATE customers SET ${sets.join(', ')}
+        WHERE id = $1
+        RETURNING ${CLIENT_RETURNING}`,
+      values,
+    );
+    const updated = toClient(first(rows, 'client'));
+
+    await recordAudit(tx, {
+      userId,
+      action: 'update',
+      entity: 'client',
+      entityId: id,
+      summary: `Клиент «${before.name}» изменён`,
+      before,
+      after: updated,
+    });
+    return updated;
+  });
 }
 
 /**
@@ -1183,8 +1415,21 @@ export async function updateClient(id: string, input: UpdateClientInput): Promis
  * those orders, and a hard delete would either fail on the foreign key or take
  * the accounting with it.
  */
-export async function deleteClient(id: string): Promise<DeleteOutcome> {
-  return deleteOrSoftDelete('customers', id);
+export async function deleteClient(id: string, userId: string): Promise<DeleteOutcome> {
+  return withTransaction(async (tx) => {
+    const existing = await tx.query<ClientRow>(
+      `SELECT ${CLIENT_RETURNING} FROM customers WHERE id = $1`,
+      [id],
+    );
+    const row = existing.rows[0];
+    const before = row === undefined ? null : toClient(row);
+
+    const outcome = await deleteOrSoftDeleteIn(tx, 'customers', id);
+    await auditDelete(tx, userId, 'client', id, outcome, before, (verb) =>
+      `Клиент «${before?.name ?? `#${id}`}» ${verb}`,
+    );
+    return outcome;
+  });
 }
 
 /* ── incomes ──────────────────────────────────────────────────────────── */
@@ -1221,6 +1466,19 @@ async function loadIncome(tx: PoolClient, id: string): Promise<IncomeRow> {
 
   if (rows.length === 0) throw notFound('Поступление не найдено');
   return first(rows, 'income');
+}
+
+/** The income as listIncomes would have reported it, for the audit log. */
+function incomeOf(row: IncomeRow): Income {
+  return {
+    id: row.line_id,
+    itemId: row.product_id,
+    qty: toNumber(row.quantity),
+    price: toNumber(row.unit_cost),
+    date: toIsoDate(row.received_at),
+    supplierId: row.supplier_id,
+    paidAtIncome: toNumber(row.paid_at_income),
+  };
 }
 
 /**
@@ -1300,18 +1558,31 @@ export async function updateIncome(
 
     await repriceFromLatestIncome(tx, existing.product_id);
 
-    return {
-      income: {
-        id: existing.line_id,
-        itemId: existing.product_id,
-        qty: newQty.toNumber(),
-        price: newPrice.toNumber(),
-        date: newDate,
-        supplierId,
-        paidAtIncome,
-      },
-      item: await readItem(tx, existing.product_id),
+    const income: Income = {
+      id: existing.line_id,
+      itemId: existing.product_id,
+      qty: newQty.toNumber(),
+      price: newPrice.toNumber(),
+      date: newDate,
+      supplierId,
+      paidAtIncome,
     };
+    const item = await readItem(tx, existing.product_id);
+
+    // One row for the edit, however many statements it took: the compensating
+    // adjustment, the moved till payment and the re-price are consequences of
+    // "the delivery now says this", and the ledger records them on its own.
+    await recordAudit(tx, {
+      userId,
+      action: 'update',
+      entity: 'income',
+      entityId: existing.line_id,
+      summary: await incomeSummary(tx, `Поступление #${existing.line_id} изменено`, income, item.name),
+      before: incomeOf(existing),
+      after: income,
+    });
+
+    return { income, item };
   });
 }
 
@@ -1372,7 +1643,19 @@ export async function deleteIncome(id: string, userId: string): Promise<{ item: 
 
     await repriceFromLatestIncome(tx, existing.product_id);
 
-    return { item: await readItem(tx, existing.product_id) };
+    const item = await readItem(tx, existing.product_id);
+    const before = incomeOf(existing);
+
+    await recordAudit(tx, {
+      userId,
+      action: 'delete',
+      entity: 'income',
+      entityId: existing.line_id,
+      summary: await incomeSummary(tx, `Поступление #${existing.line_id} удалено`, before, item.name),
+      before,
+    });
+
+    return { item };
   });
 }
 
@@ -1424,6 +1707,29 @@ async function loadSale(
   return { order, lines: lines.rows, shipmentId: shipment.rows[0]?.id ?? null };
 }
 
+/**
+ * The sale as listSales would have reported it before a correction, for the
+ * audit log. Reads the till payment itself, because both callers go on to
+ * delete it.
+ */
+async function saleOf(tx: PoolClient, order: SaleRow, lines: SaleLineRow[]): Promise<Sale> {
+  const paid = await tx.query<{ total: string }>(
+    `SELECT COALESCE(SUM(amount), 0) AS total FROM customer_payments WHERE sales_order_id = $1`,
+    [order.id],
+  );
+  return {
+    id: order.id,
+    clientId: order.customer_id,
+    date: toIsoDate(order.order_date),
+    paidAtSale: toNumber(paid.rows[0]?.total),
+    items: lines.map((line) => ({
+      itemId: line.product_id,
+      qty: toNumber(line.quantity),
+      price: toNumber(line.unit_price),
+    })),
+  };
+}
+
 /** Quantity per product, summed -- a sale may name the same item on two lines. */
 function quantitiesByProduct(lines: { productId: string; qty: Decimal }[]): Map<string, Decimal> {
   const totals = new Map<string, Decimal>();
@@ -1453,6 +1759,7 @@ export async function updateSale(
 ): Promise<{ sale: Sale; items: Item[] }> {
   return withTransaction(async (tx) => {
     const { order, lines, shipmentId } = await loadSale(tx, id);
+    const before = await saleOf(tx, order, lines);
 
     if (input.clientId !== undefined) {
       const customer = await tx.query(
@@ -1574,20 +1881,33 @@ export async function updateSale(
 
     const touched = [...lines.map((line) => line.product_id), ...newLines.map((l) => l.itemId)];
 
-    return {
-      sale: {
-        id: order.id,
-        clientId,
-        date,
-        paidAtSale,
-        items: newLines.map((line) => ({
-          itemId: line.itemId,
-          qty: line.qty,
-          price: line.price,
-        })),
-      },
-      items: await readItems(tx, touched),
+    const sale: Sale = {
+      id: order.id,
+      clientId,
+      date,
+      paidAtSale,
+      items: newLines.map((line) => ({
+        itemId: line.itemId,
+        qty: line.qty,
+        price: line.price,
+      })),
     };
+
+    // The business action, once -- not the adjustment, the rewritten lines and
+    // the re-posted till payment it took to carry it out.
+    await recordAudit(tx, {
+      userId,
+      action: 'update',
+      entity: 'sale',
+      entityId: order.id,
+      summary:
+        `Продажа #${order.id} клиенту «${await nameOf(tx, 'customers', clientId)}» изменена: ` +
+        `${formatMoney(saleTotal(before.items))} → ${formatMoney(saleTotal(sale.items))}`,
+      before,
+      after: sale,
+    });
+
+    return { sale, items: await readItems(tx, touched) };
   });
 }
 
@@ -1608,6 +1928,7 @@ export async function updateSale(
 export async function deleteSale(id: string, userId: string): Promise<{ items: Item[] }> {
   return withTransaction(async (tx) => {
     const { order, lines, shipmentId } = await loadSale(tx, id);
+    const before = await saleOf(tx, order, lines);
 
     // Only put goods back if goods ever came off the shelf.
     //
@@ -1638,6 +1959,17 @@ export async function deleteSale(id: string, userId: string): Promise<{ items: I
       [order.id],
     );
 
+    await recordAudit(tx, {
+      userId,
+      action: 'delete',
+      entity: 'sale',
+      entityId: order.id,
+      summary:
+        `Продажа #${order.id} клиенту «${await nameOf(tx, 'customers', order.customer_id)}» ` +
+        `на ${formatMoney(saleTotal(before.items))} удалена`,
+      before,
+    });
+
     return { items: await readItems(tx, lines.map((line) => line.product_id)) };
   });
 }
@@ -1652,10 +1984,15 @@ export async function deleteSale(id: string, userId: string): Promise<{ items: I
  * would change a sale from the wrong end, so it is refused with a 409 that says
  * where to go instead.
  */
-export async function updatePayment(id: string, input: UpdatePaymentInput): Promise<Payment> {
+export async function updatePayment(
+  id: string,
+  input: UpdatePaymentInput,
+  userId: string,
+): Promise<Payment> {
   return withTransaction(async (tx) => {
-    const existing = await tx.query<{ sales_order_id: string | null }>(
-      `SELECT sales_order_id FROM customer_payments WHERE id = $1 FOR UPDATE`,
+    const existing = await tx.query<PaymentRow & { sales_order_id: string | null }>(
+      `SELECT id, customer_id, amount, paid_on, sales_order_id
+         FROM customer_payments WHERE id = $1 FOR UPDATE`,
       [id],
     );
 
@@ -1690,25 +2027,24 @@ export async function updatePayment(id: string, input: UpdatePaymentInput): Prom
 
     if (sets.length === 0) throw badRequest('Нечего обновлять');
 
-    const { rows } = await tx.query<{
-      id: string;
-      customer_id: string;
-      amount: string;
-      paid_on: Date;
-    }>(
+    const { rows } = await tx.query<PaymentRow>(
       `UPDATE customer_payments SET ${sets.join(', ')}
         WHERE id = $1
         RETURNING id, customer_id, amount, paid_on`,
       values,
     );
 
-    const updated = first(rows, 'payment');
-    return {
-      id: updated.id,
-      clientId: updated.customer_id,
-      amount: toNumber(updated.amount),
-      date: toIsoDate(updated.paid_on),
-    };
+    const updated = toPayment(first(rows, 'payment'));
+    await recordAudit(tx, {
+      userId,
+      action: 'update',
+      entity: 'client_payment',
+      entityId: id,
+      summary: paymentSummary(updated, await nameOf(tx, 'customers', updated.clientId), ' изменена'),
+      before: toPayment(row),
+      after: updated,
+    });
+    return updated;
   });
 }
 
@@ -1721,19 +2057,32 @@ export async function updatePayment(id: string, input: UpdatePaymentInput): Prom
  * removing one is exactly "this payment never happened", which is what somebody
  * correcting a mis-keyed entry means.
  */
-export async function deletePayment(id: string): Promise<void> {
-  const { rows } = await query<{ sales_order_id: string | null }>(
-    `SELECT sales_order_id FROM customer_payments WHERE id = $1`,
-    [id],
-  );
+export async function deletePayment(id: string, userId: string): Promise<void> {
+  await withTransaction(async (tx) => {
+    const { rows } = await tx.query<PaymentRow & { sales_order_id: string | null }>(
+      `SELECT id, customer_id, amount, paid_on, sales_order_id
+         FROM customer_payments WHERE id = $1 FOR UPDATE`,
+      [id],
+    );
 
-  const row = rows[0];
-  if (row === undefined) throw notFound('Платёж не найден');
-  if (row.sales_order_id !== null) {
-    throw conflict('Это оплата при продаже. Измените её через саму продажу', 'paidAtSale');
-  }
+    const row = rows[0];
+    if (row === undefined) throw notFound('Платёж не найден');
+    if (row.sales_order_id !== null) {
+      throw conflict('Это оплата при продаже. Измените её через саму продажу', 'paidAtSale');
+    }
 
-  await query(`DELETE FROM customer_payments WHERE id = $1`, [id]);
+    await tx.query(`DELETE FROM customer_payments WHERE id = $1`, [id]);
+
+    const before = toPayment(row);
+    await recordAudit(tx, {
+      userId,
+      action: 'delete',
+      entity: 'client_payment',
+      entityId: id,
+      summary: paymentSummary(before, await nameOf(tx, 'customers', before.clientId), ' удалена'),
+      before,
+    });
+  });
 }
 
 /* ── suppliers ────────────────────────────────────────────────────────────
@@ -1750,7 +2099,10 @@ export async function deletePayment(id: string): Promise<void> {
    one too many.
    ───────────────────────────────────────────────────────────────────────── */
 
-export async function createSupplier(input: CreateSupplierInput): Promise<Supplier> {
+export async function createSupplier(
+  input: CreateSupplierInput,
+  userId: string,
+): Promise<Supplier> {
   return withTransaction(async (tx) => {
     const code = await nextSupplierCode(tx);
     const { rows } = await tx.query<{ id: string; name: string; phone: string | null }>(
@@ -1758,12 +2110,25 @@ export async function createSupplier(input: CreateSupplierInput): Promise<Suppli
        RETURNING id, name, phone`,
       [code, input.name, input.phone],
     );
-    const created = first(rows, 'supplier');
-    return { id: created.id, name: created.name, phone: created.phone ?? '' };
+    const row = first(rows, 'supplier');
+    const created: Supplier = { id: row.id, name: row.name, phone: row.phone ?? '' };
+    await recordAudit(tx, {
+      userId,
+      action: 'create',
+      entity: 'supplier',
+      entityId: created.id,
+      summary: `Поставщик «${created.name}» создан`,
+      after: created,
+    });
+    return created;
   });
 }
 
-export async function updateSupplier(id: string, input: UpdateSupplierInput): Promise<Supplier> {
+export async function updateSupplier(
+  id: string,
+  input: UpdateSupplierInput,
+  userId: string,
+): Promise<Supplier> {
   const sets: string[] = [];
   const values: unknown[] = [id];
 
@@ -1778,16 +2143,35 @@ export async function updateSupplier(id: string, input: UpdateSupplierInput): Pr
 
   if (sets.length === 0) throw badRequest('Нечего обновлять');
 
-  const { rows } = await query<{ id: string; name: string; phone: string | null }>(
-    `UPDATE suppliers SET ${sets.join(', ')}
-      WHERE id = $1 AND deleted_at IS NULL
-      RETURNING id, name, phone`,
-    values,
-  );
+  return withTransaction(async (tx) => {
+    const existing = await tx.query<{ id: string; name: string; phone: string | null }>(
+      `SELECT id, name, phone FROM suppliers WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
+      [id],
+    );
+    const old = existing.rows[0];
+    if (old === undefined) throw notFound('Поставщик не найден');
 
-  if (rows.length === 0) throw notFound('Поставщик не найден');
-  const updated = first(rows, 'supplier');
-  return { id: updated.id, name: updated.name, phone: updated.phone ?? '' };
+    const { rows } = await tx.query<{ id: string; name: string; phone: string | null }>(
+      `UPDATE suppliers SET ${sets.join(', ')}
+        WHERE id = $1
+        RETURNING id, name, phone`,
+      values,
+    );
+    const row = first(rows, 'supplier');
+    const before: Supplier = { id: old.id, name: old.name, phone: old.phone ?? '' };
+    const updated: Supplier = { id: row.id, name: row.name, phone: row.phone ?? '' };
+
+    await recordAudit(tx, {
+      userId,
+      action: 'update',
+      entity: 'supplier',
+      entityId: id,
+      summary: `Поставщик «${before.name}» изменён`,
+      before,
+      after: updated,
+    });
+    return updated;
+  });
 }
 
 /**
@@ -1799,8 +2183,22 @@ export async function updateSupplier(id: string, input: UpdateSupplierInput): Pr
  * payments remain, which is what "retired, not erased" has to mean for anything
  * carrying money.
  */
-export async function deleteSupplier(id: string): Promise<DeleteOutcome> {
-  return deleteOrSoftDelete('suppliers', id);
+export async function deleteSupplier(id: string, userId: string): Promise<DeleteOutcome> {
+  return withTransaction(async (tx) => {
+    const existing = await tx.query<{ id: string; name: string; phone: string | null }>(
+      `SELECT id, name, phone FROM suppliers WHERE id = $1`,
+      [id],
+    );
+    const row = existing.rows[0];
+    const before: Supplier | null =
+      row === undefined ? null : { id: row.id, name: row.name, phone: row.phone ?? '' };
+
+    const outcome = await deleteOrSoftDeleteIn(tx, 'suppliers', id);
+    await auditDelete(tx, userId, 'supplier', id, outcome, before, (verb) =>
+      `Поставщик «${before?.name ?? `#${id}`}» ${verb}`,
+    );
+    return outcome;
+  });
 }
 
 /**
@@ -1931,25 +2329,51 @@ export async function createSupplierPayment(
   input: CreateSupplierPaymentInput,
   userId: string,
 ): Promise<SupplierPayment> {
-  const supplier = await query(`SELECT 1 FROM suppliers WHERE id = $1 AND deleted_at IS NULL`, [
-    input.supplierId,
-  ]);
-  if (supplier.rowCount === 0) throw notFound('Поставщик не найден');
+  return withTransaction(async (tx) => {
+    const supplier = await tx.query<{ name: string }>(
+      `SELECT name FROM suppliers WHERE id = $1 AND deleted_at IS NULL`,
+      [input.supplierId],
+    );
+    if (supplier.rowCount === 0) throw notFound('Поставщик не найден');
 
-  const { rows } = await query<{ id: string; amount: string; paid_on: Date }>(
-    `INSERT INTO supplier_payments (supplier_id, amount, paid_on, created_by)
-     VALUES ($1, $2, $3, $4)
-     RETURNING id, amount, paid_on`,
-    [input.supplierId, input.amount, input.date, userId],
-  );
+    const { rows } = await tx.query<SupplierPaymentRow>(
+      `INSERT INTO supplier_payments (supplier_id, amount, paid_on, created_by)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, supplier_id, amount, paid_on`,
+      [input.supplierId, input.amount, input.date, userId],
+    );
 
-  const created = first(rows, 'supplier payment');
+    const created = toSupplierPayment(first(rows, 'supplier payment'));
+    await recordAudit(tx, {
+      userId,
+      action: 'create',
+      entity: 'supplier_payment',
+      entityId: created.id,
+      summary: supplierPaymentSummary(created, first(supplier.rows, 'supplier').name),
+      after: created,
+    });
+    return created;
+  });
+}
+
+interface SupplierPaymentRow {
+  id: string;
+  supplier_id: string;
+  amount: string;
+  paid_on: Date;
+}
+
+function toSupplierPayment(row: SupplierPaymentRow): SupplierPayment {
   return {
-    id: created.id,
-    supplierId: input.supplierId,
-    amount: toNumber(created.amount),
-    date: toIsoDate(created.paid_on),
+    id: row.id,
+    supplierId: row.supplier_id,
+    amount: toNumber(row.amount),
+    date: toIsoDate(row.paid_on),
   };
+}
+
+function supplierPaymentSummary(payment: SupplierPayment, supplierName: string, verb = ''): string {
+  return `Оплата #${payment.id} поставщику «${supplierName}» на ${formatMoney(payment.amount)}${verb}`;
 }
 
 /**
@@ -1963,10 +2387,12 @@ export async function createSupplierPayment(
 export async function updateSupplierPayment(
   id: string,
   input: UpdateSupplierPaymentInput,
+  userId: string,
 ): Promise<SupplierPayment> {
   return withTransaction(async (tx) => {
-    const existing = await tx.query<{ goods_receipt_id: string | null }>(
-      `SELECT goods_receipt_id FROM supplier_payments WHERE id = $1 FOR UPDATE`,
+    const existing = await tx.query<SupplierPaymentRow & { goods_receipt_id: string | null }>(
+      `SELECT id, supplier_id, amount, paid_on, goods_receipt_id
+         FROM supplier_payments WHERE id = $1 FOR UPDATE`,
       [id],
     );
 
@@ -2001,44 +2427,64 @@ export async function updateSupplierPayment(
 
     if (sets.length === 0) throw badRequest('Нечего обновлять');
 
-    const { rows } = await tx.query<{
-      id: string;
-      supplier_id: string;
-      amount: string;
-      paid_on: Date;
-    }>(
+    const { rows } = await tx.query<SupplierPaymentRow>(
       `UPDATE supplier_payments SET ${sets.join(', ')}
         WHERE id = $1
         RETURNING id, supplier_id, amount, paid_on`,
       values,
     );
 
-    const updated = first(rows, 'supplier payment');
-    return {
-      id: updated.id,
-      supplierId: updated.supplier_id,
-      amount: toNumber(updated.amount),
-      date: toIsoDate(updated.paid_on),
-    };
+    const updated = toSupplierPayment(first(rows, 'supplier payment'));
+    await recordAudit(tx, {
+      userId,
+      action: 'update',
+      entity: 'supplier_payment',
+      entityId: id,
+      summary: supplierPaymentSummary(
+        updated,
+        await nameOf(tx, 'suppliers', updated.supplierId),
+        ' изменена',
+      ),
+      before: toSupplierPayment(row),
+      after: updated,
+    });
+    return updated;
   });
 }
 
-export async function deleteSupplierPayment(id: string): Promise<void> {
-  const { rows } = await query<{ goods_receipt_id: string | null }>(
-    `SELECT goods_receipt_id FROM supplier_payments WHERE id = $1`,
-    [id],
-  );
-
-  const row = rows[0];
-  if (row === undefined) throw notFound('Платёж не найден');
-  if (row.goods_receipt_id !== null) {
-    throw conflict(
-      'Это оплата при поступлении. Измените её через само поступление',
-      'paidAtIncome',
+export async function deleteSupplierPayment(id: string, userId: string): Promise<void> {
+  await withTransaction(async (tx) => {
+    const { rows } = await tx.query<SupplierPaymentRow & { goods_receipt_id: string | null }>(
+      `SELECT id, supplier_id, amount, paid_on, goods_receipt_id
+         FROM supplier_payments WHERE id = $1 FOR UPDATE`,
+      [id],
     );
-  }
 
-  await query(`DELETE FROM supplier_payments WHERE id = $1`, [id]);
+    const row = rows[0];
+    if (row === undefined) throw notFound('Платёж не найден');
+    if (row.goods_receipt_id !== null) {
+      throw conflict(
+        'Это оплата при поступлении. Измените её через само поступление',
+        'paidAtIncome',
+      );
+    }
+
+    await tx.query(`DELETE FROM supplier_payments WHERE id = $1`, [id]);
+
+    const before = toSupplierPayment(row);
+    await recordAudit(tx, {
+      userId,
+      action: 'delete',
+      entity: 'supplier_payment',
+      entityId: id,
+      summary: supplierPaymentSummary(
+        before,
+        await nameOf(tx, 'suppliers', before.supplierId),
+        ' удалена',
+      ),
+      before,
+    });
+  });
 }
 
 /**

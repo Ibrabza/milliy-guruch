@@ -8,13 +8,13 @@
 
 .note {
     margin: -6px 0 0;
-    font-size: 12.5px;
+    font-size: var(--text-sm);
     color: var(--color-text-subtle);
 }
 
 .status {
     margin: 0;
-    font-size: 13.5px;
+    font-size: var(--text-md);
     color: var(--color-text-muted);
 }
 
@@ -31,13 +31,13 @@
 }
 
 .totalsLabel {
-    font-size: 13px;
+    font-size: var(--text-md);
     color: var(--color-text-muted);
 }
 
 .totalsValue {
     font-size: 20px;
-    font-weight: 800;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
 

@@ -5,10 +5,12 @@
  * against a single row that the migration guarantees exists.
  */
 
-import { query } from '../db/pool.ts';
+import { query, withTransaction } from '../db/pool.ts';
+import { formatMoney } from '../domain/audit.ts';
 import { toNumber } from '../domain/wholesale.ts';
 import type { AppSettings } from '../domain/settings.ts';
 import type { UpdateSettingsInput } from '../schemas/settings.ts';
+import { recordAudit } from './audit.ts';
 
 interface SettingsRow {
   client_loan_cutline: string;
@@ -56,25 +58,51 @@ export async function getSettings(): Promise<AppSettings> {
  * create above. The `COALESCE` keeps this a patch: a field the caller left out
  * keeps the value it had, so adding a second setting later does not make every
  * client that only knows about the first one silently reset it.
+ *
+ * In a transaction, with the row locked, only so the audit log's `before` is
+ * the value this write replaced.
  */
 export async function updateSettings(
   input: UpdateSettingsInput,
   userId: string,
 ): Promise<AppSettings> {
-  const { rows } = await query<SettingsRow>(
-    `UPDATE app_settings
-        SET client_loan_cutline = COALESCE($1, client_loan_cutline),
-            updated_at = now(),
-            updated_by = $2
-      WHERE id = 1
-  RETURNING ${SETTINGS_COLUMNS}`,
-    [input.clientLoanCutline ?? null, userId],
-  );
+  return withTransaction(async (tx) => {
+    const current = await tx.query<SettingsRow>(
+      `SELECT ${SETTINGS_COLUMNS} FROM app_settings WHERE id = 1 FOR UPDATE`,
+    );
+    const old = current.rows[0];
+    if (old === undefined) {
+      throw new Error('app_settings row is missing — the database is not migrated');
+    }
 
-  const row = rows[0];
-  if (row === undefined) {
-    throw new Error('app_settings row is missing — the database is not migrated');
-  }
+    const { rows } = await tx.query<SettingsRow>(
+      `UPDATE app_settings
+          SET client_loan_cutline = COALESCE($1, client_loan_cutline),
+              updated_at = now(),
+              updated_by = $2
+        WHERE id = 1
+    RETURNING ${SETTINGS_COLUMNS}`,
+      [input.clientLoanCutline ?? null, userId],
+    );
 
-  return toSettings(row);
+    const row = rows[0];
+    if (row === undefined) {
+      throw new Error('app_settings row is missing — the database is not migrated');
+    }
+
+    const before = toSettings(old);
+    const after = toSettings(row);
+    await recordAudit(tx, {
+      userId,
+      action: 'update',
+      entity: 'settings',
+      entityId: '1',
+      summary:
+        `Настройки: порог долга клиента ${formatMoney(before.clientLoanCutline)} → ` +
+        formatMoney(after.clientLoanCutline),
+      before,
+      after,
+    });
+    return after;
+  });
 }

@@ -1,5 +1,6 @@
 .back {
-    margin-bottom: 20px;
+    margin-bottom: 16px;
+    font-size: var(--text-md);
 }
 
 .header {
@@ -7,7 +8,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    margin-bottom: 28px;
+    margin-bottom: 32px;
 }
 
 /* Detail pages carry a subtitle under the title, so the row above it tightens
@@ -35,14 +36,14 @@
 
 .subtitle {
     color: var(--color-text-muted);
-    font-size: 14px;
-    margin-bottom: 24px;
+    font-size: var(--text-base);
+    margin-bottom: 28px;
 }
 
 .sectionTitle {
-    font-size: 16px;
-    font-weight: 800;
-    margin: 0 0 14px;
+    font-size: var(--text-lg);
+    font-weight: 700;
+    margin: 0 0 16px;
 }
 
 /* Below the layout breakpoint the rail is gone and the page has the width to
@@ -54,7 +55,7 @@
     }
 
     .title {
-        font-size: 23px;
+        font-size: 25px;
     }
 
     .subtitle {

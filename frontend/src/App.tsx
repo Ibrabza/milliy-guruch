@@ -4,18 +4,21 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 
 import AddIncome from './pages/AddIncome/AddIncome.tsx';
 import AppLayout from './pages/AppLayout/AppLayout.tsx';
+import AuditLog from './pages/AuditLog/AuditLog.tsx';
 import ClientDetail from './pages/ClientDetail/ClientDetail.tsx';
 import Clients from './pages/Clients/Clients.tsx';
 import Expenses from './pages/Expenses/Expenses.tsx';
 import ItemDetail from './pages/ItemDetail/ItemDetail.tsx';
 import AuthLoading from './pages/Login/AuthLoading.tsx';
 import Login from './pages/Login/Login.tsx';
+import Overview from './pages/Overview/Overview.tsx';
 import NewSale from './pages/NewSale/NewSale.tsx';
 import PaySupplier from './pages/PaySupplier/PaySupplier.tsx';
 import RecordPayment from './pages/RecordPayment/RecordPayment.tsx';
 import SaleDetail from './pages/SaleDetail/SaleDetail.tsx';
 import Sales from './pages/Sales/Sales.tsx';
 import Staff from './pages/Staff/Staff.tsx';
+import Stats from './pages/Stats/Stats.tsx';
 import SupplierDetail from './pages/SupplierDetail/SupplierDetail.tsx';
 import Suppliers from './pages/Suppliers/Suppliers.tsx';
 import Warehouse from './pages/Warehouse/Warehouse.tsx';
@@ -47,7 +50,8 @@ const Routing = observer(function Routing() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
-        <Route index element={<Navigate to="/warehouse" replace />} />
+        <Route index element={<Navigate to="/overview" replace />} />
+        <Route path="overview" element={<Overview />} />
 
         <Route path="warehouse" element={<Warehouse />} />
         <Route path="warehouse/items/:itemId" element={<ItemDetail />} />
@@ -74,7 +78,13 @@ const Routing = observer(function Routing() {
         <Route path="staff" element={<Staff />} />
         <Route path="expenses" element={<Expenses />} />
 
-        <Route path="*" element={<Navigate to="/warehouse" replace />} />
+        {/* Admins only (root permission), and absent rather than guarded, like
+            warehouse/income: a typed or bookmarked URL falls through to Обзор.
+            The API refuses both to anyone else as well. */}
+        {auth.isRoot && <Route path="stats" element={<Stats />} />}
+        {auth.isRoot && <Route path="logs" element={<AuditLog />} />}
+
+        <Route path="*" element={<Navigate to="/overview" replace />} />
       </Route>
     </Routes>
   );

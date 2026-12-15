@@ -8,7 +8,7 @@
 }
 
 .range {
-    font-size: 13.5px;
+    font-size: var(--text-md);
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
 }
@@ -22,13 +22,13 @@
 /* Square, like the icon buttons in a table row, but keeping the secondary
    button's border so it reads as a control rather than a glyph. */
 .step {
-    width: 34px;
-    height: 34px;
+    width: 44px;
+    height: 44px;
     padding: 0;
 }
 
 .page {
-    font-size: 13.5px;
+    font-size: var(--text-md);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     min-width: 56px;
@@ -41,7 +41,7 @@
     }
 
     .step {
-        width: 40px;
-        height: 40px;
+        width: 48px;
+        height: 48px;
     }
 }

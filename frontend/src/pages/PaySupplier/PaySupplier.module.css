@@ -16,27 +16,27 @@
 }
 
 .owedLabel {
-    font-size: 13px;
+    font-size: var(--text-md);
     color: var(--color-text-muted);
 }
 
 .owedValue {
     font-size: 20px;
-    font-weight: 800;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
     color: var(--color-danger);
 }
 
 .hint {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--text-md);
     line-height: 1.45;
     color: var(--color-text-muted);
 }
 
 .empty {
     color: var(--color-text-muted);
-    font-size: 14px;
+    font-size: var(--text-md);
 }
 
 @media (max-width: 900px) {

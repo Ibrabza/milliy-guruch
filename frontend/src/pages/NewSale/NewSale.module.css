@@ -51,13 +51,13 @@
 }
 
 .summaryLabel {
-    font-size: 13px;
+    font-size: var(--text-md);
     color: var(--color-text-muted);
 }
 
 .grandTotal {
     font-size: 20px;
-    font-weight: 800;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
 
@@ -73,7 +73,7 @@
 .hint {
     margin: 0;
     color: var(--color-danger);
-    font-size: 0.875rem;
+    font-size: var(--text-md);
     line-height: 1.4;
 }
 

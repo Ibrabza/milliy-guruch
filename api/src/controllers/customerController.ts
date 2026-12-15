@@ -7,6 +7,7 @@ import type { Request, Response } from 'express';
 import type { ParamsDictionary } from 'express-serve-static-core';
 
 import { notFound } from '../errors.ts';
+import { currentUser } from '../middleware/auth.ts';
 import type {
   CreateCustomerInput,
   ListCustomersQuery,
@@ -42,7 +43,7 @@ export async function createCustomer(
   req: Request<ParamsDictionary, unknown, CreateCustomerInput>,
   res: Response,
 ): Promise<void> {
-  const customer = await customerService.create(req.body);
+  const customer = await customerService.create(req.body, currentUser(req).id);
   res.status(201).json({ customer });
 }
 
@@ -51,12 +52,12 @@ export async function updateCustomer(
   req: Request<IdParams, unknown, UpdateCustomerInput>,
   res: Response,
 ): Promise<void> {
-  const customer = await customerService.update(req.params.id, req.body);
+  const customer = await customerService.update(req.params.id, req.body, currentUser(req).id);
   res.json({ customer });
 }
 
 /** DELETE /api/customers/:id -- 204 for both hard and soft delete. */
 export async function deleteCustomer(req: Request<IdParams>, res: Response): Promise<void> {
-  await customerService.remove(req.params.id);
+  await customerService.remove(req.params.id, currentUser(req).id);
   res.status(204).end();
 }

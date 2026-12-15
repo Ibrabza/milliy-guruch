@@ -6,6 +6,6 @@
     border-radius: var(--radius-md);
     background-color: var(--color-bg);
     color: var(--color-text-muted);
-    font-size: 13px;
+    font-size: var(--text-md);
     line-height: 1.5;
 }

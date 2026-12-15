@@ -8,7 +8,7 @@ import styles from './Login.module.css';
  */
 export default function AuthLoading() {
   return (
-    <div className={styles.screen}>
+    <div className={styles.loadingScreen}>
       <span className={styles.loading}>Загрузка…</span>
     </div>
   );

@@ -3,7 +3,10 @@
  * `expenses` is in this file.
  */
 
-import { query } from '../db/pool.ts';
+import type { PoolClient } from 'pg';
+
+import { query, withTransaction } from '../db/pool.ts';
+import { formatMoney } from '../domain/audit.ts';
 import {
   EXPENSE_COLUMNS,
   EXPENSE_FROM,
@@ -18,6 +21,7 @@ import type {
   ListExpensesQuery,
   UpdateExpenseInput,
 } from '../schemas/expenses.ts';
+import { recordAudit } from './audit.ts';
 import { Bindings, paginate, type ListResult } from './listQuery.ts';
 import { FOREIGN_KEY_VIOLATION, isPgError } from './pgErrors.ts';
 
@@ -134,6 +138,26 @@ export async function findById(id: string): Promise<Expense | null> {
 }
 
 /**
+ * The same read inside a write's transaction, so the audit log's before/after
+ * are what this transaction saw. `lock` takes the row for the rest of it, so a
+ * concurrent edit cannot slip between the `before` and the UPDATE.
+ */
+async function readExpenseIn(tx: PoolClient, id: string, lock = false): Promise<Expense | null> {
+  const { rows } = await tx.query<ExpenseRow>(
+    `SELECT ${EXPENSE_COLUMNS} FROM ${EXPENSE_FROM} WHERE e.id = $1${lock ? ' FOR UPDATE OF e' : ''}`,
+    [id],
+  );
+
+  const row = rows[0];
+  return row === undefined ? null : toExpense(row);
+}
+
+/** "Расход «Бензин» на 70 000 (Хасан)". */
+function expenseSummary(expense: Expense, verb = ''): string {
+  return `Расход «${expense.title}» на ${formatMoney(expense.amount)} (${expense.staff_name})${verb}`;
+}
+
+/**
  * A staff_id naming nobody is a 400 rather than a 404, and rather than a 500
  * from the foreign key.
  *
@@ -150,44 +174,54 @@ function translateStaffReference(err: unknown): never {
 }
 
 export async function create(input: CreateExpenseInput, userId: string): Promise<Expense> {
-  // Checked explicitly as well as by the foreign key, because the FK cannot see
-  // `deleted_at`: a retired staff member still satisfies it, and attributing a
-  // new expense to somebody who has been removed from every list is not
-  // something the API should quietly accept.
-  const staff = await query(`SELECT 1 FROM staff WHERE id = $1 AND deleted_at IS NULL`, [
-    input.staff_id,
-  ]);
-  if (staff.rowCount === 0) throw unknownReference('Сотрудник не найден', 'staff_id');
-
-  try {
-    const { rows } = await query<{ id: string }>(
-      `INSERT INTO expenses (staff_id, title, amount, spent_on, note, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id`,
-      [input.staff_id, input.title, input.amount, input.spent_on, input.note ?? null, userId],
-    );
-
-    const created = rows[0];
-    if (created === undefined) throw new Error('INSERT ... RETURNING produced no row');
-
-    // Re-read through the join so the response carries staff_name, which the
-    // INSERT itself cannot produce.
-    const expense = await findById(created.id);
-    if (expense === null) throw new Error('The expense just written could not be read back');
-    return expense;
-  } catch (err) {
-    translateStaffReference(err);
-  }
-}
-
-export async function update(id: string, input: UpdateExpenseInput): Promise<Expense> {
-  if (input.staff_id !== undefined) {
-    const staff = await query(`SELECT 1 FROM staff WHERE id = $1 AND deleted_at IS NULL`, [
+  return withTransaction(async (tx) => {
+    // Checked explicitly as well as by the foreign key, because the FK cannot
+    // see `deleted_at`: a retired staff member still satisfies it, and
+    // attributing a new expense to somebody who has been removed from every
+    // list is not something the API should quietly accept.
+    const staff = await tx.query(`SELECT 1 FROM staff WHERE id = $1 AND deleted_at IS NULL`, [
       input.staff_id,
     ]);
     if (staff.rowCount === 0) throw unknownReference('Сотрудник не найден', 'staff_id');
-  }
 
+    let id: string;
+    try {
+      const { rows } = await tx.query<{ id: string }>(
+        `INSERT INTO expenses (staff_id, title, amount, spent_on, note, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id`,
+        [input.staff_id, input.title, input.amount, input.spent_on, input.note ?? null, userId],
+      );
+
+      const created = rows[0];
+      if (created === undefined) throw new Error('INSERT ... RETURNING produced no row');
+      id = created.id;
+    } catch (err) {
+      translateStaffReference(err);
+    }
+
+    // Re-read through the join so the response carries staff_name, which the
+    // INSERT itself cannot produce.
+    const expense = await readExpenseIn(tx, id);
+    if (expense === null) throw new Error('The expense just written could not be read back');
+
+    await recordAudit(tx, {
+      userId,
+      action: 'create',
+      entity: 'expense',
+      entityId: expense.id,
+      summary: expenseSummary(expense),
+      after: expense,
+    });
+    return expense;
+  });
+}
+
+export async function update(
+  id: string,
+  input: UpdateExpenseInput,
+  userId: string,
+): Promise<Expense> {
   const sets: string[] = [];
   const values: unknown[] = [id];
 
@@ -205,20 +239,37 @@ export async function update(id: string, input: UpdateExpenseInput): Promise<Exp
 
   if (sets.length === 0) throw badRequest('Нечего обновлять');
 
-  try {
-    const { rowCount } = await query(
-      `UPDATE expenses SET ${sets.join(', ')} WHERE id = $1`,
-      values,
-    );
+  return withTransaction(async (tx) => {
+    if (input.staff_id !== undefined) {
+      const staff = await tx.query(`SELECT 1 FROM staff WHERE id = $1 AND deleted_at IS NULL`, [
+        input.staff_id,
+      ]);
+      if (staff.rowCount === 0) throw unknownReference('Сотрудник не найден', 'staff_id');
+    }
 
-    if (rowCount === 0) throw notFound('Расход не найден');
-  } catch (err) {
-    translateStaffReference(err);
-  }
+    const before = await readExpenseIn(tx, id, true);
+    if (before === null) throw notFound('Расход не найден');
 
-  const updated = await findById(id);
-  if (updated === null) throw notFound('Расход не найден');
-  return updated;
+    try {
+      await tx.query(`UPDATE expenses SET ${sets.join(', ')} WHERE id = $1`, values);
+    } catch (err) {
+      translateStaffReference(err);
+    }
+
+    const updated = await readExpenseIn(tx, id);
+    if (updated === null) throw notFound('Расход не найден');
+
+    await recordAudit(tx, {
+      userId,
+      action: 'update',
+      entity: 'expense',
+      entityId: id,
+      summary: expenseSummary(updated, ' изменён'),
+      before,
+      after: updated,
+    });
+    return updated;
+  });
 }
 
 /**
@@ -229,9 +280,23 @@ export async function update(id: string, input: UpdateExpenseInput): Promise<Exp
  * somebody correcting a mis-keyed entry means. The same treatment
  * customer_payments and supplier_payments get, and for the same reason: unlike
  * stock, there is no downstream document that would be left explaining a
- * movement that no longer has a cause.
+ * movement that no longer has a cause. The audit log is where it is still
+ * remembered.
  */
-export async function remove(id: string): Promise<void> {
-  const { rowCount } = await query(`DELETE FROM expenses WHERE id = $1`, [id]);
-  if (rowCount === 0) throw notFound('Расход не найден');
+export async function remove(id: string, userId: string): Promise<void> {
+  await withTransaction(async (tx) => {
+    const before = await readExpenseIn(tx, id, true);
+    if (before === null) throw notFound('Расход не найден');
+
+    await tx.query(`DELETE FROM expenses WHERE id = $1`, [id]);
+
+    await recordAudit(tx, {
+      userId,
+      action: 'delete',
+      entity: 'expense',
+      entityId: id,
+      summary: expenseSummary(before, ' удалён'),
+      before,
+    });
+  });
 }

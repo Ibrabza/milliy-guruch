@@ -7,6 +7,7 @@ import type { Request, Response } from 'express';
 import type { ParamsDictionary } from 'express-serve-static-core';
 
 import { notFound } from '../errors.ts';
+import { currentUser } from '../middleware/auth.ts';
 import type { CreateStaffInput, ListStaffQuery, UpdateStaffInput } from '../schemas/staff.ts';
 import * as staffService from '../services/staffService.ts';
 
@@ -43,7 +44,7 @@ export async function createStaff(
   req: Request<ParamsDictionary, unknown, CreateStaffInput>,
   res: Response,
 ): Promise<void> {
-  res.status(201).json({ staff: await staffService.create(req.body) });
+  res.status(201).json({ staff: await staffService.create(req.body, currentUser(req).id) });
 }
 
 /** PATCH /api/staff/:id */
@@ -51,7 +52,7 @@ export async function updateStaff(
   req: Request<IdParams, unknown, UpdateStaffInput>,
   res: Response,
 ): Promise<void> {
-  res.json({ staff: await staffService.update(req.params.id, req.body) });
+  res.json({ staff: await staffService.update(req.params.id, req.body, currentUser(req).id) });
 }
 
 /**
@@ -62,6 +63,6 @@ export async function updateStaff(
  * the person is gone from every list.
  */
 export async function deleteStaff(req: Request<IdParams>, res: Response): Promise<void> {
-  await staffService.remove(req.params.id);
+  await staffService.remove(req.params.id, currentUser(req).id);
   res.status(204).end();
 }

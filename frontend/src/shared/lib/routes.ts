@@ -5,6 +5,14 @@ import type { Id } from '../api/types.ts';
  * screen has to hand-assemble a URL.
  */
 export const routes = {
+  stats: '/stats',
+  /** Root only: the change log. Filters ride in the query string. */
+  logs: '/logs',
+  recordHistory: (entity: string, entityId: Id) =>
+    `/logs?entity=${encodeURIComponent(entity)}&entity_id=${encodeURIComponent(entityId)}`,
+
+  overview: '/overview',
+
   warehouse: '/warehouse',
   item: (itemId: Id) => `/warehouse/items/${itemId}`,
   /** Pre-selects an item when opened from that item's page. */

@@ -45,41 +45,52 @@ export type DeleteOutcome = 'hard_deleted' | 'soft_deleted' | 'already_deleted';
  *                has no placeholder for an identifier.
  */
 export async function deleteOrSoftDelete(table: string, id: string): Promise<DeleteOutcome> {
-  return withTransaction(async (tx: PoolClient) => {
-    // Locked for the length of the transaction so a concurrent PATCH cannot
-    // resurrect or re-delete the row between the check and the write.
-    const { rows } = await tx.query<{ deleted_at: Date | null }>(
-      `SELECT deleted_at FROM ${table} WHERE id = $1 FOR UPDATE`,
-      [id],
-    );
+  return withTransaction((tx) => deleteOrSoftDeleteIn(tx, table, id));
+}
 
-    const existing = rows[0];
-    if (existing === undefined) {
-      throw notFound('Not found');
+/**
+ * The same, inside a transaction the caller already holds -- so the audit row
+ * for the delete commits or rolls back with it (src/services/audit.ts). The
+ * savepoint below nests inside the caller's transaction unchanged.
+ */
+export async function deleteOrSoftDeleteIn(
+  tx: PoolClient,
+  table: string,
+  id: string,
+): Promise<DeleteOutcome> {
+  // Locked for the length of the transaction so a concurrent PATCH cannot
+  // resurrect or re-delete the row between the check and the write.
+  const { rows } = await tx.query<{ deleted_at: Date | null }>(
+    `SELECT deleted_at FROM ${table} WHERE id = $1 FOR UPDATE`,
+    [id],
+  );
+
+  const existing = rows[0];
+  if (existing === undefined) {
+    throw notFound('Not found');
+  }
+
+  // Idempotent: deleting an already-retired row is a no-op, not a 404. The
+  // caller asked for it to be gone and it is gone.
+  if (existing.deleted_at !== null) {
+    return 'already_deleted';
+  }
+
+  await tx.query('SAVEPOINT try_hard_delete');
+
+  try {
+    await tx.query(`DELETE FROM ${table} WHERE id = $1`, [id]);
+    await tx.query('RELEASE SAVEPOINT try_hard_delete');
+    return 'hard_deleted';
+  } catch (err) {
+    if (!isPgError(err, FOREIGN_KEY_VIOLATION)) {
+      throw err;
     }
 
-    // Idempotent: deleting an already-retired row is a no-op, not a 404. The
-    // caller asked for it to be gone and it is gone.
-    if (existing.deleted_at !== null) {
-      return 'already_deleted';
-    }
+    await tx.query('ROLLBACK TO SAVEPOINT try_hard_delete');
 
-    await tx.query('SAVEPOINT try_hard_delete');
-
-    try {
-      await tx.query(`DELETE FROM ${table} WHERE id = $1`, [id]);
-      await tx.query('RELEASE SAVEPOINT try_hard_delete');
-      return 'hard_deleted';
-    } catch (err) {
-      if (!isPgError(err, FOREIGN_KEY_VIOLATION)) {
-        throw err;
-      }
-
-      await tx.query('ROLLBACK TO SAVEPOINT try_hard_delete');
-
-      // updated_at is left to the touch trigger, as everywhere else.
-      await tx.query(`UPDATE ${table} SET deleted_at = now() WHERE id = $1`, [id]);
-      return 'soft_deleted';
-    }
-  });
+    // updated_at is left to the touch trigger, as everywhere else.
+    await tx.query(`UPDATE ${table} SET deleted_at = now() WHERE id = $1`, [id]);
+    return 'soft_deleted';
+  }
 }

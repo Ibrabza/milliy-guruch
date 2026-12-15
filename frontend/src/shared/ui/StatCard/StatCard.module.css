@@ -1,34 +1,54 @@
+/* A thin accent bar down the left edge marks a card as a headline figure and
+   gives a row of them a rhythm the eye can follow. */
 .card {
-    padding: 18px;
+    position: relative;
+    padding: 20px 22px;
+    overflow: hidden;
 }
 
+.card::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+    background: var(--stat-accent, var(--color-accent));
+    opacity: 0.85;
+}
+
+/* Sentence case at a readable size: uppercase micro-labels are the first thing
+   to go blurry for an older reader. */
 .kicker {
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-text-subtle);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text-muted);
     margin-bottom: 8px;
 }
 
 .value {
-    font-size: 23px;
-    font-weight: 800;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
     line-height: 1.2;
 }
 
-/* Sale summaries put three of these in a row, where a slightly smaller figure
-   keeps the longest sum on one line. */
 .compact {
-    font-size: 20px;
+    font-size: 22px;
 }
 
 .loan {
     color: var(--color-danger);
 }
 
+.card:has(.loan) {
+    --stat-accent: var(--color-danger);
+}
+
 .paid {
     color: var(--color-success);
+}
+
+.card:has(.paid) {
+    --stat-accent: var(--color-success);
 }
 
 /* A client in credit. The accent, not the success green: this is not money the
@@ -43,14 +63,50 @@
    the long ones to two. */
 @media (max-width: 900px) {
     .card {
-        padding: 16px;
+        padding: 16px 18px;
     }
 
     .value {
-        font-size: 20px;
+        font-size: 22px;
     }
 
     .compact {
-        font-size: 18px;
+        font-size: 20px;
     }
+}
+
+/* ── change badge and note (statistics tiles) ───────────────────────────── */
+
+.delta {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 8px;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.deltaHint {
+    margin-left: 4px;
+    font-weight: 400;
+    color: var(--color-text-muted);
+}
+
+.better {
+    color: var(--color-success);
+}
+
+.worse {
+    color: var(--color-danger-text);
+}
+
+.flat {
+    color: var(--color-text-muted);
+}
+
+.note {
+    margin-top: 6px;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
 }

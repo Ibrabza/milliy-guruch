@@ -1,80 +1,608 @@
-/* The page's summary row. Capped rather than stretched: two figures spread
-   across a wide screen stop reading as a pair. */
-.stats {
+/* ── summary tiles ──────────────────────────────────────────────────────
+   Up to four across, collapsing to two and then one. Each tile is an icon in a
+   tinted square beside a label and a figure: the icon tells the tiles apart
+   before a word of them is read. */
+.tiles {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
     gap: 16px;
-    max-width: 520px;
-    margin-bottom: 36px;
+    margin-bottom: 28px;
 }
 
-@media (max-width: 640px) {
-    .stats {
-        grid-template-columns: 1fr;
-    }
+.tile {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 20px 22px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+    text-align: left;
+    font: inherit;
+    color: inherit;
 }
 
-.lowStockHeading {
-    margin: 0 0 14px;
+/* A tile that filters the table looks and behaves like a button. */
+.tileButton {
+    cursor: pointer;
+    transition: border-color var(--transition), box-shadow var(--transition),
+        transform var(--transition);
+}
+
+.tileButton:hover {
+    border-color: var(--color-border-hover);
+    box-shadow: var(--shadow-card);
+}
+
+.tileButton:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+.tileActive,
+.tileActive:hover {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 1px var(--color-accent), var(--shadow-sm);
+}
+
+.tileIcon {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+}
+
+.tone_accent {
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
+}
+
+.tone_neutral {
+    background: var(--color-tag-bg);
+    color: var(--color-text-secondary);
+}
+
+.tone_warn {
+    background: var(--color-warn-tag-bg);
     color: var(--color-warn-text);
 }
 
-/* Cards are a fixed 196px and wrap: the row is a glance at what is running out,
-   not a layout that stretches to fill whatever space is going. */
-.lowStockStrip {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
-    margin-bottom: 40px;
+.tone_danger {
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
 }
 
-/* The one card in the app that is not white — amber, so a thinning shelf is
-   visible without reading a word of it. */
-.lowStockCard {
-    width: 196px;
-    padding: 16px;
+.tileText {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    align-items: flex-start;
-    background: var(--color-warn-card-bg);
-    border-color: var(--color-warn-card-border);
+    min-width: 0;
+    align-self: stretch;
+    container-type: inline-size;
 }
 
-.lowStockName {
-    font-size: 16px;
-    font-weight: 700;
-}
-
-.lowStockQty {
-    font-size: 13px;
-}
-
-.lowStockMin {
-    font-size: 11.5px;
+.tileLabel {
+    font-size: var(--text-md);
+    font-weight: 500;
     color: var(--color-text-muted);
 }
 
-/* The fixed 196px is a wide-screen instruction: it keeps the strip from
-   stretching. A phone is barely two cards wide, so below this they pair up
-   exactly rather than leaving a ragged half-column down one side. */
+.tileValue {
+    /* Fits the tile, so «142 993 500 сум» stays on one line at any text size. */
+    font-size: clamp(17px, 12cqi, 26px);
+    white-space: nowrap;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+    color: var(--color-text);
+}
+
+.tileHint {
+    margin-top: 2px;
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+}
+
+/* ── reorder alert ──────────────────────────────────────────────────────
+   One amber panel rather than a row of loose cards: it reads as a single
+   message — "these need ordering" — with the items as its list. */
+.alert {
+    margin-bottom: 32px;
+    padding: 20px 22px 22px;
+    background: var(--color-warn-card-bg);
+    border: 1px solid var(--color-warn-card-border);
+    border-left: 5px solid var(--color-warn-strong);
+    border-radius: var(--radius-lg);
+}
+
+.alertHead {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    margin-bottom: 18px;
+}
+
+.alertIcon {
+    flex: none;
+    color: var(--color-warn-text);
+    margin-top: 2px;
+}
+
+.alertTitleGroup {
+    flex: 1;
+    min-width: 0;
+}
+
+.alertTitle {
+    margin: 0 0 2px;
+    font-size: var(--text-lg);
+    font-weight: 700;
+    color: var(--color-warn-text);
+}
+
+.alertText {
+    margin: 0;
+    font-size: var(--text-md);
+    color: var(--color-text-secondary);
+}
+
+.alertAll {
+    flex: none;
+}
+
+.alertList {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 12px;
+}
+
+.alertItem {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-warn-card-border);
+    border-radius: var(--radius-md);
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.alertItem:hover {
+    border-color: var(--color-warn-strong);
+    box-shadow: var(--shadow-sm);
+}
+
+.alertItem:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+.alertItemTop {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.alertItemName {
+    min-width: 0;
+    font-size: var(--text-base);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.alertQty {
+    flex: none;
+    font-size: var(--text-base);
+    font-weight: 700;
+    color: var(--color-warn-text);
+}
+
+.alertQtyOut {
+    color: var(--color-danger);
+}
+
+/* Remaining stock against the minimum. */
+.meter {
+    display: block;
+    height: 8px;
+    border-radius: var(--radius-pill);
+    background: var(--color-warn-track);
+    overflow: hidden;
+}
+
+.meterFill {
+    display: block;
+    height: 100%;
+    min-width: 4px;
+    border-radius: inherit;
+    background: var(--color-warn-strong);
+}
+
+.meterOut {
+    min-width: 0;
+    background: var(--color-danger);
+}
+
+.alertMin {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+/* ── list header and toolbar ───────────────────────────────────────────── */
+
+.listHead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.listTitle {
+    margin: 0;
+    font-size: 22px;
+}
+
+.listCount {
+    font-size: var(--text-md);
+    color: var(--color-text-muted);
+}
+
+.toolbar {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.search {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+}
+
+.searchIcon {
+    position: absolute;
+    left: 14px;
+    display: flex;
+    color: var(--color-text-muted);
+    pointer-events: none;
+}
+
+.searchInput {
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 44px 10px 46px;
+    font: inherit;
+    font-size: var(--text-base);
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-xs);
+    transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.searchInput::placeholder {
+    color: var(--color-placeholder);
+}
+
+.searchInput:hover {
+    border-color: var(--color-border-hover);
+}
+
+.searchInput:focus-visible {
+    outline: none;
+    border-color: var(--color-accent);
+    box-shadow: var(--focus-ring);
+}
+
+/* The browser's own clear cross is tiny; ours is a real target. */
+.searchInput::-webkit-search-cancel-button {
+    appearance: none;
+}
+
+.searchClear {
+    position: absolute;
+    right: 6px;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+}
+
+.searchClear:hover {
+    background: var(--color-tag-bg);
+    color: var(--color-text);
+}
+
+.typeSelect {
+    width: 240px;
+    flex: none;
+    min-height: 48px;
+}
+
+/* Segmented filter with counts, so the size of each group is visible before
+   anyone clicks. */
+.tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 16px;
+    font: inherit;
+    font-size: var(--text-md);
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    transition: background-color var(--transition), color var(--transition),
+        border-color var(--transition);
+}
+
+.tab:hover {
+    border-color: var(--color-border-hover);
+    color: var(--color-text);
+}
+
+.tab:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+.tabActive,
+.tabActive:hover {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: #fff;
+}
+
+.tabCount {
+    min-width: 26px;
+    padding: 1px 8px;
+    border-radius: var(--radius-pill);
+    background: var(--color-tag-bg);
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    text-align: center;
+}
+
+.tabActive .tabCount {
+    background: rgba(255, 255, 255, 0.22);
+    color: #fff;
+}
+
+/* ── table ─────────────────────────────────────────────────────────────── */
+
+/* Figures right-aligned, so thousands sit under thousands down the column. */
+.right,
+.table th.right {
+    text-align: right;
+}
+
+.qty {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.qtyLow {
+    color: var(--color-warn-text);
+}
+
+.qtyOut {
+    color: var(--color-danger);
+}
+
+.total {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px 4px 10px;
+    border-radius: var(--radius-pill);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.statusDot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.status_ok {
+    background: var(--color-success-bg);
+    color: var(--color-success);
+}
+
+.status_low {
+    background: var(--color-warn-tag-bg);
+    color: var(--color-warn-text);
+}
+
+.status_out {
+    background: var(--color-danger-bg);
+    color: var(--color-danger-text);
+}
+
+/* The empty state. Out-specifies the table's own phone rules, which would turn
+   this cell into a label/value line. */
+.table tbody td.emptyCell {
+    display: table-cell;
+    padding: 0;
+    border-bottom: none;
+}
+
+.empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 48px 20px;
+    text-align: center;
+}
+
+.emptyIcon {
+    width: 56px;
+    height: 56px;
+    display: grid;
+    place-items: center;
+    margin-bottom: 8px;
+    border-radius: 50%;
+    background: var(--color-tag-bg);
+    color: var(--color-text-muted);
+}
+
+.emptyTitle {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 600;
+}
+
+.emptyText {
+    margin: 0 0 12px;
+    font-size: var(--text-md);
+    color: var(--color-text-muted);
+}
+
+.srOnly {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ── narrow screens ────────────────────────────────────────────────────── */
+
 @media (max-width: 900px) {
-    .lowStockStrip {
+    .tiles {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 12px;
-        margin-bottom: 28px;
+        margin-bottom: 22px;
     }
-}
 
-@media (max-width: 600px) {
-    .lowStockCard {
-        width: calc(50% - 6px);
+    .tile {
+        flex-direction: column;
+        gap: 10px;
+        padding: 16px;
     }
-}
 
-/* Two abreast is roughly the 196px the design draws them at. Below this they
-   would be too narrow to hold «Масло подсолнечное» on two lines. */
-@media (max-width: 360px) {
-    .lowStockCard {
+    .tileIcon {
+        width: 40px;
+        height: 40px;
+    }
+
+
+    .alert {
+        padding: 16px;
+        margin-bottom: 24px;
+    }
+
+    .alertHead {
+        flex-wrap: wrap;
+    }
+
+    .alertAll {
         width: 100%;
     }
+
+    .alertList {
+        grid-template-columns: 1fr;
+    }
+
+    .toolbar {
+        flex-direction: column;
+    }
+
+    .typeSelect {
+        width: 100%;
+    }
+
+    /* Three filters stay on one scrollable line rather than wrapping into a
+       ragged second row. */
+    .tabs {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        margin-inline: -16px;
+        padding-inline: 16px;
+        scrollbar-width: none;
+    }
+
+    .tab {
+        flex: none;
+    }
+
+    .table tbody td.emptyCell {
+        display: block;
+    }
+}
+
+/* The stock value runs to «1 234 567 890 сум»: on a small phone it takes the
+   full width rather than wrapping inside half of it. */
+@media (max-width: 420px) {
+    .tiles {
+        gap: 10px;
+    }
+
+    .tile {
+        gap: 8px;
+        padding: 14px;
+    }
+
+    .tileIcon {
+        width: 36px;
+        height: 36px;
+    }
+
+    /* The money figure is the long one: it gets the whole first row, and the
+       counts pair up underneath. A lone count left over takes the full row
+       rather than sitting at half width beside a hole. */
+    .tile:first-child,
+    .tile:last-child:nth-child(even) {
+        grid-column: 1 / -1;
+        flex-direction: row;
+        align-items: center;
+        gap: 14px;
+    }
+
 }

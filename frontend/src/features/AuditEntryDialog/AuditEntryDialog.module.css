@@ -1,0 +1,152 @@
+.facts {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 8px 16px;
+    margin: 0;
+    font-size: var(--text-sm);
+}
+
+.facts dt {
+    color: var(--color-text-subtle);
+}
+
+.facts dd {
+    margin: 0;
+    color: var(--color-text);
+}
+
+.tags {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.muted {
+    color: var(--color-text-subtle);
+}
+
+.link {
+    color: var(--color-accent);
+    font-weight: 600;
+}
+
+.section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 50vh;
+    overflow: auto;
+}
+
+.sectionTitle {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: 700;
+    color: var(--color-text-secondary);
+}
+
+.scroll {
+    overflow-x: auto;
+}
+
+.diff,
+.sub {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+}
+
+.diff th,
+.diff td,
+.sub th,
+.sub td {
+    padding: 8px 10px;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--color-row-divider);
+}
+
+.diff thead th,
+.sub thead th {
+    color: var(--color-text-subtle);
+    font-weight: 600;
+    font-size: var(--text-xs);
+}
+
+.diff tbody th {
+    font-weight: 600;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+}
+
+/* Было / Стало: the backgrounds back up the column headings, never replace them. */
+.old {
+    background: var(--color-danger-bg);
+}
+
+.new {
+    background: var(--color-success-bg);
+}
+
+.same {
+    color: var(--color-text-subtle);
+}
+
+.sub {
+    background: var(--color-surface-muted);
+    border-radius: var(--radius-sm);
+}
+
+.sub th,
+.sub td {
+    padding: 4px 8px;
+}
+
+.sub thead th {
+    white-space: nowrap;
+}
+
+.fields {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    font-size: var(--text-sm);
+}
+
+.fieldRow {
+    display: grid;
+    grid-template-columns: minmax(120px, 200px) 1fr;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--color-row-divider);
+}
+
+.fieldRow dt {
+    color: var(--color-text-subtle);
+}
+
+.fieldRow dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.toggle {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-accent);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+@media (max-width: 640px) {
+    .fieldRow {
+        grid-template-columns: 1fr;
+        gap: 2px;
+    }
+}

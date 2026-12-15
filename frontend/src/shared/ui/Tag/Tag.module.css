@@ -3,10 +3,11 @@
 .tag {
     display: inline-flex;
     align-items: center;
-    padding: 4px 10px;
+    padding: 4px 12px;
     border-radius: var(--radius-pill);
-    font-size: 12px;
-    font-weight: 700;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1.4;
     white-space: nowrap;
 }
 
@@ -25,9 +26,9 @@
 .warn {
     background: var(--color-warn-tag-bg);
     color: var(--color-warn-text);
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 0.04em;
+    font-size: var(--text-xs);
+    font-weight: 700;
+    letter-spacing: 0.02em;
 }
 
 .danger {
@@ -36,13 +37,13 @@
 }
 
 .success {
-    background: var(--color-warn-card-bg);
+    background: var(--color-success-bg);
     color: var(--color-success);
 }
 
 /* Beside a page title the tag sits a size up, to hold its own against 27px. */
 .large {
-    padding: 5px 12px;
-    font-size: 12px;
-    font-weight: 800;
+    padding: 5px 14px;
+    font-size: var(--text-sm);
+    font-weight: 700;
 }

@@ -1,16 +1,20 @@
 import { Router } from 'express';
 
 import { pool } from '../db/pool.ts';
+import auditLogRoutes from './auditLogRoutes.ts';
 import authRoutes from './authRoutes.ts';
 import customerRoutes from './customerRoutes.ts';
 import expenseRoutes from './expenseRoutes.ts';
 import productRoutes from './productRoutes.ts';
 import settingsRoutes from './settingsRoutes.ts';
 import staffRoutes from './staffRoutes.ts';
+import statsRoutes from './statsRoutes.ts';
 import supplierRoutes from './supplierRoutes.ts';
 import userRoutes from './userRoutes.ts';
 import warehouseRoutes from './warehouseRoutes.ts';
 import wholesaleRoutes from './wholesaleRoutes.ts';
+import { requireRoot } from '../middleware/auth.ts';
+import { hidePurchaseCosts } from '../middleware/hidePurchaseCosts.ts';
 
 const router = Router();
 
@@ -33,6 +37,10 @@ router.get('/health', async (_req, res) => {
   }
 });
 
+// Purchase prices leave the server only for admins (root permission); see the
+// middleware. Mounted ahead of every feature router so a new route is covered.
+router.use(hidePurchaseCosts);
+
 router.use('/auth', authRoutes);
 router.use('/users', userRoutes);
 
@@ -53,5 +61,13 @@ router.use('/customers', customerRoutes);
 // client holding one page cannot work out what the filter totals.
 router.use('/staff', staffRoutes);
 router.use('/expenses', expenseRoutes);
+
+// The statistics dashboard: admins only (root permission). It is mostly profit,
+// cost and supplier figures, and the owner decided the rest goes with them.
+router.use('/stats', requireRoot, statsRoutes);
+
+// Who changed what. Root permission only, read-only; entries are written by the
+// services inside each change's transaction -- see src/services/audit.ts.
+router.use('/audit-logs', auditLogRoutes);
 
 export default router;

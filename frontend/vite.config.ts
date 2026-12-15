@@ -10,6 +10,15 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    /**
+     * recharts imports `react-is` without depending on it (it is a peer
+     * dependency, which yarn does not install for you). Listing it here makes
+     * the dev server's pre-bundle always include it, so a cache built before
+     * the package was installed cannot leave the charts unresolvable.
+     */
+    optimizeDeps: {
+      include: ['react-is'],
+    },
     server: {
       /**
        * Forwards /api to the Express server so the browser only ever talks to

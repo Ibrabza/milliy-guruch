@@ -37,7 +37,9 @@ import {
   type SalesImportRow,
   type SalesImportRowReport,
 } from '../domain/salesImport.ts';
+import { formatMoney } from '../domain/audit.ts';
 import { badRequest } from '../errors.ts';
+import { importMeta, recordAudit } from './audit.ts';
 
 const MAX_ROWS = 20_000;
 
@@ -403,6 +405,17 @@ export async function importSales(
 
     if (options.dryRun) throw new DryRunComplete(report);
 
+    await recordAudit(tx, {
+      userId,
+      action: 'import',
+      entity: 'sale',
+      entityId: null,
+      summary:
+        `Импорт продаж: ${report.salesCreated} продаж на ${formatMoney(report.totalValue)}, ` +
+        `пропущено строк ${report.skipped}`,
+      meta: importMeta({ ...report }),
+    });
+
     return report;
   }).catch((err: unknown) => {
     if (err instanceof DryRunComplete) return err.report as SalesImportReport;
@@ -545,6 +558,17 @@ export async function importClientPayments(
     report.clientsCreated = clients.created;
 
     if (options.dryRun) throw new DryRunComplete(report);
+
+    await recordAudit(tx, {
+      userId,
+      action: 'import',
+      entity: 'client_payment',
+      entityId: null,
+      summary:
+        `Импорт оплат клиентов: ${report.paymentsCreated} оплат на ${formatMoney(report.totalValue)}, ` +
+        `пропущено строк ${report.skipped}`,
+      meta: importMeta({ ...report }),
+    });
     return report;
   }).catch((err: unknown) => {
     if (err instanceof DryRunComplete) return err.report as ClientPaymentImportReport;

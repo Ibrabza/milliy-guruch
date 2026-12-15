@@ -35,10 +35,8 @@
 }
 
 .cutlineLabel {
-    font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
+    font-size: var(--text-md);
+    font-weight: 600;
     color: var(--color-text-subtle);
     white-space: nowrap;
 }
@@ -51,7 +49,7 @@
     margin: 0;
     flex: 1;
     min-width: 220px;
-    font-size: 13px;
+    font-size: var(--text-md);
     line-height: 1.45;
     color: var(--color-text-muted);
 }
@@ -68,7 +66,7 @@
 
 .overCutline:hover td {
     /* Still legibly hovered, still legibly flagged. */
-    background-color: #fbdde3;
+    background-color: var(--color-danger-bg-strong);
 }
 
 .flaggedName {
@@ -104,8 +102,8 @@
        they sit in the cascade, which a competing declaration would not. */
     .overCutline {
         --row-bg: var(--color-danger-bg);
-        --row-hover-bg: #fbdde3;
-        --row-border: #f3c4cd;
+        --row-hover-bg: var(--color-danger-bg-strong);
+        --row-border: var(--color-danger-border);
     }
 
     .overCutline td,

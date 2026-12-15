@@ -3,7 +3,9 @@
  * is in this file; the route and controller layers contain no SQL.
  */
 
-import { query } from '../db/pool.ts';
+import type { PoolClient } from 'pg';
+
+import { query, withTransaction } from '../db/pool.ts';
 import { CUSTOMER_COLUMNS, CUSTOMER_SORT, type Customer } from '../domain/customer.ts';
 import { notFound } from '../errors.ts';
 import type {
@@ -11,7 +13,8 @@ import type {
   ListCustomersQuery,
   UpdateCustomerInput,
 } from '../schemas/customers.ts';
-import { deleteOrSoftDelete, type DeleteOutcome } from './deletion.ts';
+import { deletedVerb, recordAudit } from './audit.ts';
+import { deleteOrSoftDeleteIn, type DeleteOutcome } from './deletion.ts';
 import { Bindings, paginate, type ListResult } from './listQuery.ts';
 import { translateWriteConstraints } from './pgErrors.ts';
 
@@ -81,9 +84,26 @@ async function requireById(id: string): Promise<Customer> {
   return customer;
 }
 
-export async function create(input: CreateCustomerInput): Promise<Customer> {
+/**
+ * requireById inside a write's transaction. `lock` holds the row until the
+ * transaction ends, so the `before` the audit log records is the state this
+ * write actually replaced.
+ */
+async function requireByIdIn(tx: PoolClient, id: string, lock = false): Promise<Customer> {
+  const { rows } = await tx.query<Customer>(
+    `SELECT ${CUSTOMER_COLUMNS} FROM customers c WHERE c.id = $1${lock ? ' FOR UPDATE' : ''}`,
+    [id],
+  );
+  const row = rows[0];
+  if (row === undefined) {
+    throw notFound('Customer not found');
+  }
+  return row;
+}
+
+async function insertRow(tx: PoolClient, input: CreateCustomerInput): Promise<Customer> {
   try {
-    const { rows } = await query<Customer>(
+    const { rows } = await tx.query<Customer>(
       `INSERT INTO customers AS c
               (code, name, tax_id, phone, email, address,
                credit_limit, payment_terms_days, price_list_id, is_active)
@@ -114,7 +134,11 @@ export async function create(input: CreateCustomerInput): Promise<Customer> {
   }
 }
 
-export async function update(id: string, input: UpdateCustomerInput): Promise<Customer> {
+async function updateRow(
+  tx: PoolClient,
+  id: string,
+  input: UpdateCustomerInput,
+): Promise<Customer> {
   const sets: string[] = [];
   const values: unknown[] = [];
 
@@ -137,13 +161,13 @@ export async function update(id: string, input: UpdateCustomerInput): Promise<Cu
   if (input.is_active !== undefined) assign('is_active', input.is_active);
 
   if (sets.length === 0) {
-    return requireById(id);
+    return requireByIdIn(tx, id);
   }
 
   values.push(id);
 
   try {
-    const { rows } = await query<Customer>(
+    const { rows } = await tx.query<Customer>(
       `UPDATE customers AS c
           SET ${sets.join(', ')}
         WHERE c.id = $${values.length}
@@ -161,7 +185,66 @@ export async function update(id: string, input: UpdateCustomerInput): Promise<Cu
   }
 }
 
-export async function remove(id: string): Promise<DeleteOutcome> {
-  await requireById(id);
-  return deleteOrSoftDelete('customers', id);
+export async function remove(id: string, userId: string): Promise<DeleteOutcome> {
+  return withTransaction(async (tx) => {
+    const before = await requireByIdIn(tx, id);
+    const outcome = await deleteOrSoftDeleteIn(tx, 'customers', id);
+    // Retiring an already-retired row changed nothing and was logged the
+    // first time.
+    if (outcome !== 'already_deleted') {
+      await recordAudit(tx, {
+        userId,
+        action: 'delete',
+        entity: 'client',
+        entityId: id,
+        summary: `Клиент «${before.name}» ${deletedVerb(outcome)}`,
+        before,
+        meta: { outcome, via: '/api/customers' },
+      });
+    }
+    return outcome;
+  });
+}
+
+/* ── writes, each with its audit row ──────────────────────────────────────
+   One transaction per request: the change and its entry in the audit log
+   (src/services/audit.ts) commit together or not at all.
+   ───────────────────────────────────────────────────────────────────────── */
+
+export async function create(input: CreateCustomerInput, userId: string): Promise<Customer> {
+  return withTransaction(async (tx) => {
+    const created = await insertRow(tx, input);
+    await recordAudit(tx, {
+      userId,
+      action: 'create',
+      entity: 'client',
+      entityId: created.id,
+      summary: `Клиент «${created.name}» создан`,
+      after: created,
+      meta: { via: '/api/customers' },
+    });
+    return created;
+  });
+}
+
+export async function update(
+  id: string,
+  input: UpdateCustomerInput,
+  userId: string,
+): Promise<Customer> {
+  return withTransaction(async (tx) => {
+    const before = await requireByIdIn(tx, id, true);
+    const updated = await updateRow(tx, id, input);
+    await recordAudit(tx, {
+      userId,
+      action: 'update',
+      entity: 'client',
+      entityId: id,
+      summary: `Клиент «${before.name}» изменён`,
+      before,
+      after: updated,
+      meta: { via: '/api/customers' },
+    });
+    return updated;
+  });
 }

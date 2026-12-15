@@ -56,17 +56,17 @@
 
 .label {
     color: var(--color-text-muted);
-    font-size: 13.5px;
+    font-size: var(--text-md);
 }
 
 .value {
-    font-size: 14.5px;
+    font-size: var(--text-base);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
 }
 
 .remainder {
-    font-size: 14.5px;
+    font-size: var(--text-base);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     color: var(--color-danger);
@@ -77,7 +77,7 @@
 .hint {
     margin: 0;
     color: var(--color-danger);
-    font-size: 13.5px;
+    font-size: var(--text-md);
     line-height: 1.4;
 }
 

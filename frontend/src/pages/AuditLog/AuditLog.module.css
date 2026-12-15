@@ -1,0 +1,84 @@
+.filters {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    margin-bottom: 20px;
+}
+
+.searchField {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    /* Its own line: the search is the widest control and the one most used. */
+    flex: 1 1 100%;
+    min-width: 0;
+    color: var(--color-text-subtle);
+    padding-bottom: 4px;
+}
+
+.searchField input {
+    flex: 1;
+    min-width: 0;
+}
+
+.filterControl {
+    flex: none;
+    width: auto;
+    min-width: 160px;
+    margin-bottom: 4px;
+}
+
+.dateField {
+    flex: none;
+    width: 160px;
+}
+
+.recordFilter {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 16px;
+}
+
+.when {
+    white-space: nowrap;
+    color: var(--color-text-muted);
+}
+
+.summary {
+    min-width: 280px;
+}
+
+/* A refetch keeps the old rows on screen, dimmed, instead of flashing empty. */
+.stale {
+    opacity: 0.6;
+    transition: opacity 120ms ease;
+}
+
+@media (max-width: 900px) {
+    .filters {
+        padding: 12px;
+        gap: 10px;
+    }
+
+    .searchField,
+    .filterControl {
+        flex: 1 1 100%;
+        width: 100%;
+        min-width: 0;
+        padding-bottom: 0;
+        margin-bottom: 0;
+    }
+
+    .dateField {
+        flex: 1 1 calc(50% - 6px);
+        width: auto;
+        min-width: 0;
+    }
+
+    .summary {
+        min-width: 0;
+    }
+}

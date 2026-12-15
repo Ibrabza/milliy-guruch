@@ -34,7 +34,9 @@ import {
   type SupplierImportReport,
   type SupplierImportRowReport,
 } from '../domain/supplierImport.ts';
+import { formatMoney } from '../domain/audit.ts';
 import { badRequest } from '../errors.ts';
+import { importMeta, recordAudit } from './audit.ts';
 
 const MAX_ROWS = 20_000;
 const IMPORT_CATEGORY = 'Импорт';
@@ -193,6 +195,14 @@ async function resolveSupplier(
   };
 }
 
+/** One line for the audit log, the same shape for all three supplier files. */
+function importSummary(label: string, report: SupplierImportReport): string {
+  return (
+    `${label}: строк ${report.imported} на ${formatMoney(report.totalValue)}, ` +
+    `новых поставщиков ${report.suppliersCreated.length}, пропущено ${report.skipped}`
+  );
+}
+
 function emptyReport(dryRun: boolean): SupplierImportReport {
   return {
     dryRun,
@@ -218,6 +228,7 @@ function emptyReport(dryRun: boolean): SupplierImportReport {
  */
 export async function importSupplierBalances(
   file: Buffer,
+  userId: string,
   options: { dryRun: boolean },
 ): Promise<SupplierImportReport> {
   const sheet = await readSheet(file);
@@ -301,6 +312,15 @@ export async function importSupplierBalances(
     report.suppliersUpdated = index.updated.size;
 
     if (options.dryRun) throw new DryRunComplete(report);
+
+    await recordAudit(tx, {
+      userId,
+      action: 'import',
+      entity: 'supplier',
+      entityId: null,
+      summary: importSummary('Импорт остатков поставщиков', report),
+      meta: importMeta({ ...report }),
+    });
     return report;
   }).catch(unwrapDryRun);
 }
@@ -456,6 +476,15 @@ export async function importSupplies(
     report.suppliersUpdated = index.updated.size;
 
     if (options.dryRun) throw new DryRunComplete(report);
+
+    await recordAudit(tx, {
+      userId,
+      action: 'import',
+      entity: 'income',
+      entityId: null,
+      summary: importSummary('Импорт поступлений', report),
+      meta: importMeta({ ...report }),
+    });
     return report;
   }).catch(unwrapDryRun);
 }
@@ -544,6 +573,15 @@ export async function importSupplierPayments(
     report.suppliersUpdated = index.updated.size;
 
     if (options.dryRun) throw new DryRunComplete(report);
+
+    await recordAudit(tx, {
+      userId,
+      action: 'import',
+      entity: 'supplier_payment',
+      entityId: null,
+      summary: importSummary('Импорт оплат поставщикам', report),
+      meta: importMeta({ ...report }),
+    });
     return report;
   }).catch(unwrapDryRun);
 }

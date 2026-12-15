@@ -5,25 +5,37 @@
 
 .label {
     display: block;
-    font-size: 12.5px;
-    font-weight: 700;
-    margin-bottom: 6px;
-    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    margin-bottom: 8px;
+    color: var(--color-text-secondary);
 }
 
 /* Shared by Input and Select: they are the same control to the eye, and the
    native select arrow is the only thing that tells them apart. */
 .control {
     width: 100%;
-    padding: 11px 12px;
+    min-height: var(--control-height);
+    padding: 10px 14px;
     font: inherit;
-    font-size: 14px;
-    font-weight: 500;
+    font-size: var(--text-base);
+    font-weight: 400;
     color: var(--color-text);
     caret-color: var(--color-accent);
     background: var(--color-surface);
     border: 1px solid var(--color-border-strong);
     border-radius: var(--radius-md);
+    box-shadow: var(--shadow-xs);
+    transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.control::placeholder {
+    color: var(--color-placeholder);
+}
+
+.control:disabled {
+    background: var(--color-surface-muted);
+    color: var(--color-text-muted);
 }
 
 .control:hover {
@@ -34,14 +46,15 @@
     border-color: var(--color-accent);
     outline: none;
     /* A ring rather than an outline, so the field does not jump by 2px on focus. */
-    box-shadow: 0 0 0 3px var(--color-accent-soft);
+    box-shadow: var(--focus-ring);
 }
 
 /* Controls packed into a table row sit a size down — the row supplies the
    spacing that a standalone field gets from its own padding. */
 .dense {
-    padding: 9px 10px;
-    border-radius: 9px;
+    min-height: 40px;
+    padding: 8px 12px;
+    border-radius: var(--radius-sm);
 }
 
 /* Money and quantity entry: tabular digits, and without the spinner arrows,
@@ -67,7 +80,8 @@
 @media (max-width: 900px) {
     .control {
         font-size: 16px;
-        padding: 12px;
+        min-height: 48px;
+        padding: 12px 14px;
     }
 
     .dense {

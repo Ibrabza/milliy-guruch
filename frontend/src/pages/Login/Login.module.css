@@ -1,82 +1,188 @@
+/* Two halves on a desktop: a brand panel that says what this place is, and the
+   form. A phone gets the form alone. */
 .screen {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 100vh;
-    padding: 20px;
+    display: grid;
+    grid-template-columns: minmax(380px, 5fr) 7fr;
+    min-height: 100vh;
+    min-height: 100dvh;
     background: var(--color-bg);
 }
 
+.hero {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 40px;
+    padding: 48px 56px;
+    color: #fff;
+    background:
+        radial-gradient(circle at 15% 15%, rgba(255, 255, 255, 0.14), transparent 45%),
+        radial-gradient(circle at 90% 85%, rgba(120, 170, 255, 0.35), transparent 50%),
+        var(--brand-gradient);
+    overflow: hidden;
+}
+
+.heroBrand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: var(--text-lg);
+    font-weight: 700;
+}
+
+.heroMark {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.heroBody {
+    max-width: 460px;
+}
+
+.heroTitle {
+    font-size: 34px;
+    line-height: 1.2;
+    font-weight: 700;
+    margin-bottom: 28px;
+}
+
+.heroList {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    font-size: var(--text-lg);
+}
+
+.heroList li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.heroList svg {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    padding: 10px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.14);
+}
+
+.heroFoot {
+    font-size: var(--text-sm);
+    opacity: 0.8;
+}
+
+.formSide {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px;
+}
+
 .card {
-    width: min(380px, 90vw);
+    width: min(420px, 100%);
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-2xl);
-    padding: 36px;
+    padding: 40px;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 22px;
     box-shadow: var(--shadow-card);
 }
 
+/* The hero already shows the brand on a desktop; the card repeats it only where
+   the hero is gone. */
 .brand {
-    display: flex;
+    display: none;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 4px;
-    font-size: 18px;
-    font-weight: 800;
+    gap: 12px;
+    font-size: var(--text-lg);
+    font-weight: 700;
 }
 
 .mark {
-    width: 34px;
-    height: 34px;
+    width: 40px;
+    height: 40px;
     flex: none;
-    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    border-radius: 11px;
+    color: #fff;
     background: var(--brand-gradient);
 }
 
 .title {
-    font-size: 22px;
-    font-weight: 800;
-    margin-bottom: 4px;
+    font-size: 26px;
+    font-weight: 700;
+    margin-bottom: 6px;
 }
 
 .subtitle {
     color: var(--color-text-muted);
-    font-size: 14px;
+    font-size: var(--text-base);
 }
 
 .error {
     background: var(--color-danger-bg);
+    border: 1px solid var(--color-danger-border);
     color: var(--color-danger-text);
-    font-size: 13px;
-    font-weight: 600;
-    padding: 10px 14px;
+    font-size: var(--text-md);
+    font-weight: 500;
+    padding: 12px 16px;
     border-radius: var(--radius-md);
 }
 
-/* The submit is the only thing below the fields, so it carries no top margin
-   of its own — the card's gap already spaces it. */
 .submit {
-    margin-top: 0;
+    margin-top: 4px;
 }
 
 .loading {
     color: var(--color-text-muted);
-    font-size: 15px;
-    font-weight: 600;
+    font-size: var(--text-base);
+    font-weight: 500;
+}
+
+@media (max-width: 1000px) {
+    .screen {
+        grid-template-columns: 1fr;
+    }
+
+    .hero {
+        display: none;
+    }
+
+    .brand {
+        display: flex;
+    }
 }
 
 @media (max-width: 900px) {
-    .screen {
-        /* Follows the phone's collapsing toolbars, as the app shell does. */
-        height: 100dvh;
+    .formSide {
         padding: 16px;
     }
 
     .card {
-        width: 100%;
-        padding: 26px 22px;
+        padding: 28px 22px;
     }
+}
+
+/* The session check before either screen is known. */
+.loadingScreen {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--color-bg);
 }

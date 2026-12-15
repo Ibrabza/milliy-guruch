@@ -35,16 +35,24 @@ export default function RowActions({ onEdit, onDelete, subject }: IRowActions) {
 
   return (
     <div className={styles.actions} onClick={contain} onKeyDown={contain}>
-      <Button type="icon" aria-label={`Редактировать ${subject}`} onClick={onEdit}>
-        <Icon glyph={LuPencil} size={15} />
+      {/* `title` as well as `aria-label`: an icon on its own is a guess for
+          someone who does not use apps all day, and the tooltip answers it. */}
+      <Button
+        type="icon"
+        aria-label={`Редактировать ${subject}`}
+        title="Редактировать"
+        onClick={onEdit}
+      >
+        <Icon glyph={LuPencil} size={18} strokeWidth={1.75} />
       </Button>
       <Button
         type="icon"
         className={styles.delete}
         aria-label={`Удалить ${subject}`}
+        title="Удалить"
         onClick={onDelete}
       >
-        <Icon glyph={LuTrash2} size={15} />
+        <Icon glyph={LuTrash2} size={18} strokeWidth={1.75} />
       </Button>
     </div>
   );

@@ -7,6 +7,7 @@ import type { Request, Response } from 'express';
 import type { ParamsDictionary } from 'express-serve-static-core';
 
 import { notFound } from '../errors.ts';
+import { currentUser } from '../middleware/auth.ts';
 import type {
   CreateSupplierInput,
   ListSuppliersQuery,
@@ -42,7 +43,7 @@ export async function createSupplier(
   req: Request<ParamsDictionary, unknown, CreateSupplierInput>,
   res: Response,
 ): Promise<void> {
-  const supplier = await supplierService.create(req.body);
+  const supplier = await supplierService.create(req.body, currentUser(req).id);
   res.status(201).json({ supplier });
 }
 
@@ -51,7 +52,7 @@ export async function updateSupplier(
   req: Request<IdParams, unknown, UpdateSupplierInput>,
   res: Response,
 ): Promise<void> {
-  const supplier = await supplierService.update(req.params.id, req.body);
+  const supplier = await supplierService.update(req.params.id, req.body, currentUser(req).id);
   res.json({ supplier });
 }
 
@@ -63,6 +64,6 @@ export async function updateSupplier(
  * asked for or what is now true: the supplier no longer appears in listings.
  */
 export async function deleteSupplier(req: Request<IdParams>, res: Response): Promise<void> {
-  await supplierService.remove(req.params.id);
+  await supplierService.remove(req.params.id, currentUser(req).id);
   res.status(204).end();
 }

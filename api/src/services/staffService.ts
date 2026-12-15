@@ -3,7 +3,9 @@
  * this file; the route and controller layers above it contain no SQL.
  */
 
-import { query } from '../db/pool.ts';
+import type { PoolClient } from 'pg';
+
+import { query, withTransaction } from '../db/pool.ts';
 import {
   STAFF_COLUMNS,
   STAFF_EXPENSE_ROLLUP,
@@ -14,7 +16,8 @@ import {
 } from '../domain/staff.ts';
 import { badRequest, notFound } from '../errors.ts';
 import type { CreateStaffInput, ListStaffQuery, UpdateStaffInput } from '../schemas/staff.ts';
-import { deleteOrSoftDelete, type DeleteOutcome } from './deletion.ts';
+import { deletedVerb, recordAudit } from './audit.ts';
+import { deleteOrSoftDeleteIn, type DeleteOutcome } from './deletion.ts';
 import { Bindings, paginate, type ListResult } from './listQuery.ts';
 
 /** The row shape before the numeric columns are converted. */
@@ -64,20 +67,54 @@ export async function findById(id: string): Promise<StaffWithExpenses | null> {
   return row === undefined ? null : toStaffWithExpenses(row);
 }
 
-export async function create(input: CreateStaffInput): Promise<StaffWithExpenses> {
-  const { rows } = await query<StaffRow>(
-    `WITH inserted AS (
-       INSERT INTO staff (full_name, position, phone, is_active)
-       VALUES ($1, $2, $3, $4)
-       RETURNING *
-     )
-     SELECT ${STAFF_COLUMNS}, ${STAFF_EXPENSE_ROLLUP} FROM inserted s`,
-    [input.full_name, input.position ?? null, input.phone ?? null, input.is_active],
+/**
+ * One staff member inside a write's transaction, retired or not -- the audit
+ * log's `before` for a delete is read before the row is retired. `lock` holds
+ * the row so the `before` of an update is what the update replaced.
+ */
+async function readStaffIn(
+  tx: PoolClient,
+  id: string,
+  options: { lock?: boolean; includeRetired?: boolean } = {},
+): Promise<StaffWithExpenses | null> {
+  const { rows } = await tx.query<StaffRow>(
+    `SELECT ${STAFF_COLUMNS}, ${STAFF_EXPENSE_ROLLUP}
+       FROM staff s
+      WHERE s.id = $1${options.includeRetired ? '' : ' AND s.deleted_at IS NULL'}
+      ${options.lock ? 'FOR UPDATE OF s' : ''}`,
+    [id],
   );
 
   const row = rows[0];
-  if (row === undefined) throw new Error('INSERT ... RETURNING produced no row');
-  return toStaffWithExpenses(row);
+  return row === undefined ? null : toStaffWithExpenses(row);
+}
+
+export async function create(input: CreateStaffInput, userId: string): Promise<StaffWithExpenses> {
+  return withTransaction(async (tx) => {
+    const { rows } = await tx.query<StaffRow>(
+      `WITH inserted AS (
+         INSERT INTO staff (full_name, position, phone, is_active)
+         VALUES ($1, $2, $3, $4)
+         RETURNING *
+       )
+       SELECT ${STAFF_COLUMNS}, ${STAFF_EXPENSE_ROLLUP} FROM inserted s`,
+      [input.full_name, input.position ?? null, input.phone ?? null, input.is_active],
+    );
+
+    const row = rows[0];
+    if (row === undefined) throw new Error('INSERT ... RETURNING produced no row');
+    const created = toStaffWithExpenses(row);
+
+    await recordAudit(tx, {
+      userId,
+      action: 'create',
+      entity: 'staff',
+      entityId: created.id,
+      summary: `Сотрудник «${created.full_name}» добавлен`,
+      after: created,
+    });
+    return created;
+  });
 }
 
 /**
@@ -88,7 +125,11 @@ export async function create(input: CreateStaffInput): Promise<StaffWithExpenses
  * name nobody calls them. Telling them apart is what `position` and `phone` are
  * for.
  */
-export async function update(id: string, input: UpdateStaffInput): Promise<StaffWithExpenses> {
+export async function update(
+  id: string,
+  input: UpdateStaffInput,
+  userId: string,
+): Promise<StaffWithExpenses> {
   const sets: string[] = [];
   const values: unknown[] = [id];
 
@@ -108,16 +149,26 @@ export async function update(id: string, input: UpdateStaffInput): Promise<Staff
   // error rather than a no-op, so it is not left to chance.
   if (sets.length === 0) throw badRequest('Нечего обновлять');
 
-  const { rowCount } = await query(
-    `UPDATE staff SET ${sets.join(', ')} WHERE id = $1 AND deleted_at IS NULL`,
-    values,
-  );
+  return withTransaction(async (tx) => {
+    const before = await readStaffIn(tx, id, { lock: true });
+    if (before === null) throw notFound('Сотрудник не найден');
 
-  if (rowCount === 0) throw notFound('Сотрудник не найден');
+    await tx.query(`UPDATE staff SET ${sets.join(', ')} WHERE id = $1`, values);
 
-  const updated = await findById(id);
-  if (updated === null) throw notFound('Сотрудник не найден');
-  return updated;
+    const updated = await readStaffIn(tx, id);
+    if (updated === null) throw notFound('Сотрудник не найден');
+
+    await recordAudit(tx, {
+      userId,
+      action: 'update',
+      entity: 'staff',
+      entityId: id,
+      summary: `Сотрудник «${before.full_name}» изменён`,
+      before,
+      after: updated,
+    });
+    return updated;
+  });
 }
 
 /**
@@ -133,6 +184,23 @@ export async function update(id: string, input: UpdateStaffInput): Promise<Staff
  * that quietly reduced the expense total would be the most damaging kind of
  * convenience.
  */
-export async function remove(id: string): Promise<DeleteOutcome> {
-  return deleteOrSoftDelete('staff', id);
+export async function remove(id: string, userId: string): Promise<DeleteOutcome> {
+  return withTransaction(async (tx) => {
+    const before = await readStaffIn(tx, id, { includeRetired: true });
+    const outcome = await deleteOrSoftDeleteIn(tx, 'staff', id);
+
+    // A repeat delete of a retired row changed nothing; the first was logged.
+    if (outcome !== 'already_deleted') {
+      await recordAudit(tx, {
+        userId,
+        action: 'delete',
+        entity: 'staff',
+        entityId: id,
+        summary: `Сотрудник «${before?.full_name ?? `#${id}`}» ${deletedVerb(outcome)}`,
+        before,
+        meta: { outcome },
+      });
+    }
+    return outcome;
+  });
 }

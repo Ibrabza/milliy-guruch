@@ -1,0 +1,661 @@
+.page {
+    display: flex;
+    flex-direction: column;
+    /* Container queries, not media queries: the text-size setting zooms the
+       app, which media queries never see, but the container's width they do. */
+    container-type: inline-size;
+}
+
+.title {
+    margin: 0 0 24px;
+}
+
+/* ── the bento ────────────────────────────────────────────────────────────
+   Twelve columns. The sales trend takes eight and two rows because it is the
+   headline; the two figures stack beside it; actions run full width; the three
+   lists share the bottom row equally. */
+.bento {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.card {
+    position: relative;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-sm);
+    padding: 24px;
+    color: inherit;
+    text-decoration: none;
+}
+
+.hero {
+    grid-column: span 8;
+    grid-row: span 2;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    container-type: inline-size;
+}
+
+.kpi {
+    grid-column: span 4;
+}
+
+.actions {
+    grid-column: 1 / -1;
+}
+
+.list {
+    grid-column: span 4;
+}
+
+.cardHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.cardTitle {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 600;
+    color: var(--color-text-secondary);
+}
+
+.cardLink {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: var(--radius-pill);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-accent-active);
+    background: var(--color-accent-soft);
+    white-space: nowrap;
+    transition: background-color var(--transition);
+}
+
+.cardLink:hover {
+    color: var(--color-accent-active);
+    background: var(--color-accent-selection);
+}
+
+/* ── hero ──────────────────────────────────────────────────────────────── */
+
+.heroHead {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+/* The one hero figure on the page: ≥ 48px, proportional digits at this size. */
+.heroValue {
+    margin-top: 6px;
+    /* Sized to its card so a long sum stays on one line at any text size. */
+    font-size: clamp(30px, 7.5cqi, 48px);
+    white-space: nowrap;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    font-variant-numeric: proportional-nums;
+    font-feature-settings: 'tnum' 0;
+}
+
+.heroMeta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+    font-size: var(--text-md);
+    color: var(--color-text-muted);
+}
+
+.delta {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 10px 2px 6px;
+    border-radius: var(--radius-pill);
+    font-weight: 700;
+}
+
+.deltaUp {
+    background: var(--color-success-bg);
+    color: var(--color-success);
+}
+
+.deltaDown {
+    background: var(--color-danger-bg);
+    color: var(--color-danger-text);
+}
+
+/* ── chart ─────────────────────────────────────────────────────────────── */
+
+.chart {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 260px;
+    container-type: inline-size;
+}
+
+@container (max-width: 520px) {
+    .minorTick {
+        visibility: hidden;
+    }
+}
+
+.chartArea {
+    flex: 1;
+    display: flex;
+    gap: 10px;
+    min-height: 220px;
+}
+
+.yAxis {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: flex-end;
+    min-width: 56px;
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+    line-height: 1;
+}
+
+.plot {
+    position: relative;
+    flex: 1;
+    border-radius: var(--radius-sm);
+}
+
+.plot:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+/* Hairline, solid, recessive. */
+.grid {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    pointer-events: none;
+}
+
+.grid span {
+    height: 1px;
+    background: var(--color-row-divider);
+}
+
+.grid span:last-child {
+    background: var(--color-border-strong);
+}
+
+.bars {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: repeat(30, minmax(0, 1fr));
+    align-items: end;
+}
+
+/* The slot is the hit target — the full column height, not just the bar. */
+.slot {
+    height: 100%;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0 1px;
+    cursor: default;
+    transition: opacity var(--transition);
+}
+
+.slotDim {
+    opacity: 0.4;
+}
+
+/* ≤ 24px wide, 4px rounded data end, square on the baseline. */
+.bar {
+    width: min(24px, 100%);
+    min-height: 0;
+    border-radius: 4px 4px 0 0;
+    background: var(--color-accent);
+    transition: height 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.slotToday .bar {
+    background: var(--color-accent-active);
+}
+
+.tooltip {
+    position: absolute;
+    top: -8px;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 14px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.tooltipValue {
+    font-size: var(--text-lg);
+    font-weight: 700;
+    color: var(--color-text);
+}
+
+.tooltipLabel {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.tooltipLabel::first-letter {
+    text-transform: uppercase;
+}
+
+.xAxis {
+    display: grid;
+    grid-template-columns: repeat(30, minmax(0, 1fr));
+    margin-left: 66px;
+    margin-top: 8px;
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+}
+
+.xAxis span {
+    white-space: nowrap;
+    overflow: visible;
+    text-align: center;
+    width: 0;
+    justify-self: center;
+    display: flex;
+    justify-content: center;
+}
+
+.xAxis span:last-child {
+    justify-content: flex-end;
+    font-weight: 600;
+    color: var(--color-accent-active);
+}
+
+/* ── KPI tiles ─────────────────────────────────────────────────────────── */
+
+.kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    container-type: inline-size;
+    transition: border-color var(--transition), box-shadow var(--transition),
+        transform var(--transition);
+}
+
+.kpi:hover {
+    color: inherit;
+    border-color: var(--color-border-hover);
+    box-shadow: var(--shadow-card);
+    transform: translateY(-1px);
+}
+
+.kpi:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+.kpiIcon {
+    width: 48px;
+    height: 48px;
+    display: grid;
+    place-items: center;
+    margin-bottom: 12px;
+    border-radius: 14px;
+}
+
+.toneDanger {
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+}
+
+.toneAccent {
+    background: var(--color-accent-soft);
+    color: var(--color-accent-active);
+}
+
+.kpiLabel {
+    font-size: var(--text-md);
+    font-weight: 500;
+    color: var(--color-text-muted);
+}
+
+.kpiValue {
+    font-size: clamp(20px, 8.5cqi, 30px);
+    white-space: nowrap;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    font-feature-settings: 'tnum' 0;
+}
+
+.kpiHint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: auto;
+    padding-top: 10px;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.kpiWarn {
+    color: var(--color-warn-text);
+    font-weight: 600;
+}
+
+/* ── quick actions ─────────────────────────────────────────────────────── */
+
+.actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 16px;
+}
+
+.action {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 84px;
+    padding: 16px 18px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-sm);
+    font: inherit;
+    color: var(--color-text);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color var(--transition), box-shadow var(--transition),
+        transform var(--transition);
+}
+
+.action:hover {
+    border-color: var(--color-border-hover);
+    box-shadow: var(--shadow-card);
+    transform: translateY(-1px);
+}
+
+.action:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+.actionIcon {
+    flex: none;
+    width: 48px;
+    height: 48px;
+    display: grid;
+    place-items: center;
+    border-radius: 14px;
+    background: var(--color-accent-soft);
+    color: var(--color-accent-active);
+}
+
+.actionText {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.35;
+}
+
+.actionLabel {
+    font-size: var(--text-base);
+    font-weight: 600;
+}
+
+.actionHint {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.actionArrow {
+    display: flex;
+    color: var(--color-text-muted);
+    transition: transform var(--transition);
+}
+
+.action:hover .actionArrow {
+    transform: translateX(3px);
+}
+
+/* The main job of the day, in the brand colour. */
+.actionPrimary {
+    background: var(--brand-gradient);
+    border-color: transparent;
+    color: #fff;
+}
+
+.actionPrimary:hover {
+    border-color: transparent;
+}
+
+.actionPrimary .actionIcon {
+    background: rgba(255, 255, 255, 0.18);
+    color: #fff;
+}
+
+.actionPrimary .actionHint,
+.actionPrimary .actionArrow {
+    color: rgba(255, 255, 255, 0.85);
+}
+
+/* ── lists ─────────────────────────────────────────────────────────────── */
+
+.list {
+    display: flex;
+    flex-direction: column;
+}
+
+.rows {
+    list-style: none;
+    margin: 0 -10px;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-height: 60px;
+    padding: 10px;
+    border-radius: var(--radius-md);
+    color: inherit;
+    text-decoration: none;
+    transition: background-color var(--transition);
+}
+
+.rows li + li .row {
+    border-top: 1px solid var(--color-row-divider);
+    border-radius: 0;
+}
+
+.row:hover {
+    color: inherit;
+    background: var(--color-row-hover);
+    border-radius: var(--radius-md);
+}
+
+.row:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+    border-radius: var(--radius-md);
+}
+
+.rowMain {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.rowName {
+    font-size: var(--text-base);
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rowSub {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.rowValue {
+    flex: none;
+    font-size: var(--text-base);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.valueDanger {
+    color: var(--color-danger-text);
+}
+
+.debtTrack {
+    display: block;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background: var(--color-danger-bg);
+    overflow: hidden;
+}
+
+.debtFill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-danger);
+}
+
+.pill {
+    flex: none;
+    padding: 4px 12px;
+    border-radius: var(--radius-pill);
+    font-size: var(--text-sm);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.pillWarn {
+    background: var(--color-warn-tag-bg);
+    color: var(--color-warn-text);
+}
+
+.pillDanger {
+    background: var(--color-danger-bg);
+    color: var(--color-danger-text);
+}
+
+.emptyNote {
+    margin: auto 0;
+    padding: 24px 0;
+    text-align: center;
+    color: var(--color-text-muted);
+    font-size: var(--text-md);
+}
+
+.srOnly {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ── narrower screens ──────────────────────────────────────────────────── */
+
+@container (max-width: 1040px) {
+    .hero {
+        grid-column: 1 / -1;
+        grid-row: auto;
+    }
+
+    .kpi {
+        grid-column: span 6;
+    }
+
+    .list {
+        grid-column: span 6;
+    }
+
+    .list:last-child {
+        grid-column: 1 / -1;
+    }
+}
+
+@container (max-width: 640px) {
+    .bento {
+        gap: 14px;
+    }
+
+    .card {
+        padding: 18px;
+    }
+
+    .kpi,
+    .list,
+    .list:last-child {
+        grid-column: 1 / -1;
+    }
+
+    .heroHead {
+        flex-direction: column;
+    }
+
+    .yAxis {
+        min-width: 44px;
+    }
+
+    .xAxis {
+        margin-left: 54px;
+    }
+
+    .actions {
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+    }
+
+    .action {
+        flex-direction: column;
+        align-items: flex-start;
+        min-height: 0;
+        gap: 10px;
+    }
+
+    .actionArrow {
+        display: none;
+    }
+}

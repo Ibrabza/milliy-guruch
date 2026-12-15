@@ -24,7 +24,9 @@ import styles from './PaySupplier.module.css';
  * recorded on the delivery form.
  */
 function PaySupplier() {
-  const { suppliers } = useStore();
+  const { auth, suppliers } = useStore();
+  // What we owe them is admins only (the API sends 0 to anyone else).
+  const canSeeDebt = auth.canSeePurchasing;
   const { supplierId } = useParams();
   const navigate = useNavigate();
 
@@ -75,10 +77,12 @@ function PaySupplier() {
       <h1>Оплата поставщику — {supplier.name}</h1>
 
       <Card className={styles.form}>
-        <div className={styles.owed}>
-          <span className={styles.owedLabel}>Текущий долг</span>
-          <span className={styles.owedValue}>{formatMoney(supplier.balance)}</span>
-        </div>
+        {canSeeDebt && (
+          <div className={styles.owed}>
+            <span className={styles.owedLabel}>Текущий долг</span>
+            <span className={styles.owedValue}>{formatMoney(supplier.balance)}</span>
+          </div>
+        )}
 
         <Field label="Сумма платежа">
           {(id) => <MoneyInput id={id} autoFocus value={amount} onValueChange={setAmount} />}
@@ -98,7 +102,7 @@ function PaySupplier() {
         {/* Paying more than is owed is allowed — the balance simply goes
             negative and the supplier owes us. Said here so it is a choice
             rather than a surprise on the next screen. */}
-        {amountValue > supplier.balance && supplier.balance >= 0 && (
+        {canSeeDebt && amountValue > supplier.balance && supplier.balance >= 0 && (
           <p className={styles.hint} role="status">
             Больше долга на {formatMoney(amountValue - supplier.balance)} — получится переплата.
           </p>

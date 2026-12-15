@@ -7,6 +7,7 @@ import type { Request, Response } from 'express';
 import type { ParamsDictionary } from 'express-serve-static-core';
 
 import { notFound } from '../errors.ts';
+import { currentUser } from '../middleware/auth.ts';
 import type {
   CreateProductInput,
   GetProductQuery,
@@ -54,7 +55,7 @@ export async function createProduct(
   req: Request<ParamsDictionary, unknown, CreateProductInput>,
   res: Response,
 ): Promise<void> {
-  const product = await productService.create(req.body);
+  const product = await productService.create(req.body, currentUser(req).id);
   res.status(201).json({ product });
 }
 
@@ -63,7 +64,7 @@ export async function updateProduct(
   req: Request<IdParams, unknown, UpdateProductInput>,
   res: Response,
 ): Promise<void> {
-  const product = await productService.update(req.params.id, req.body);
+  const product = await productService.update(req.params.id, req.body, currentUser(req).id);
   res.json({ product });
 }
 
@@ -75,6 +76,6 @@ export async function updateProduct(
  * append-only and its FK is ON DELETE RESTRICT.
  */
 export async function deleteProduct(req: Request<IdParams>, res: Response): Promise<void> {
-  await productService.remove(req.params.id);
+  await productService.remove(req.params.id, currentUser(req).id);
   res.status(204).end();
 }

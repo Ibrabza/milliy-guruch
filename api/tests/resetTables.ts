@@ -29,6 +29,9 @@ if (!config.isTest) {
  * will make the truncate fail loudly rather than silently leaving rows behind.
  */
 const TABLES = [
+  // References users, so it goes before them. Append-only like the ledger, and
+  // disarmed for the truncate the same way -- see APPEND_ONLY below.
+  'audit_log',
   'expenses',
   'staff',
   'supplier_payments',
@@ -80,6 +83,12 @@ const TABLES = [
  */
 const RESTORE_SINGLETONS = `INSERT INTO app_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING`;
 
+/**
+ * The tables that refuse UPDATE/DELETE/TRUNCATE by trigger (0005, 0025). Their
+ * guards are disabled for the length of the reset and re-armed in a finally.
+ */
+const APPEND_ONLY = ['stock_movements', 'audit_log'] as const;
+
 let schemaReady = false;
 
 async function ensureSchema(): Promise<void> {
@@ -118,12 +127,16 @@ export async function truncateAllTables(): Promise<void> {
 
   const client = await pool.connect();
   try {
-    await client.query('ALTER TABLE stock_movements DISABLE TRIGGER USER');
+    for (const table of APPEND_ONLY) {
+      await client.query(`ALTER TABLE ${table} DISABLE TRIGGER USER`);
+    }
     try {
       await client.query(`TRUNCATE ${TABLES} RESTART IDENTITY CASCADE`);
       await client.query(RESTORE_SINGLETONS);
     } finally {
-      await client.query('ALTER TABLE stock_movements ENABLE TRIGGER USER');
+      for (const table of APPEND_ONLY) {
+        await client.query(`ALTER TABLE ${table} ENABLE TRIGGER USER`);
+      }
     }
   } finally {
     client.release();
@@ -174,7 +187,8 @@ async function assertGuardsArmed(): Promise<void> {
   const { rows } = await pool.query<{ tgname: string; tgenabled: string }>(
     `SELECT tgname, tgenabled
        FROM pg_trigger
-      WHERE tgrelid = 'stock_movements'::regclass AND NOT tgisinternal`,
+      WHERE tgrelid IN ('stock_movements'::regclass, 'audit_log'::regclass)
+        AND NOT tgisinternal`,
   );
 
   if (rows.length === 0) {
@@ -185,8 +199,8 @@ async function assertGuardsArmed(): Promise<void> {
 
   if (disabled.length > 0) {
     throw new Error(
-      `stock_movements triggers are still disabled after reset: ${disabled.join(', ')}. ` +
-        'The ledger is unprotected and the rollup is not being maintained; abort the run.',
+      `Append-only triggers are still disabled after reset: ${disabled.join(', ')}. ` +
+        'The ledger or the audit log is unprotected; abort the run.',
     );
   }
 }

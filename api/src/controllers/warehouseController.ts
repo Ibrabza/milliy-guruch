@@ -7,6 +7,7 @@ import type { Request, Response } from 'express';
 import type { ParamsDictionary } from 'express-serve-static-core';
 
 import { notFound } from '../errors.ts';
+import { currentUser } from '../middleware/auth.ts';
 import type {
   CreateWarehouseInput,
   ListWarehousesQuery,
@@ -52,7 +53,7 @@ export async function createWarehouse(
   req: Request<ParamsDictionary, unknown, CreateWarehouseInput>,
   res: Response,
 ): Promise<void> {
-  const warehouse = await warehouseService.create(req.body);
+  const warehouse = await warehouseService.create(req.body, currentUser(req).id);
   res.status(201).json({ warehouse });
 }
 
@@ -61,7 +62,7 @@ export async function updateWarehouse(
   req: Request<IdParams, unknown, UpdateWarehouseInput>,
   res: Response,
 ): Promise<void> {
-  const warehouse = await warehouseService.update(req.params.id, req.body);
+  const warehouse = await warehouseService.update(req.params.id, req.body, currentUser(req).id);
   res.json({ warehouse });
 }
 
@@ -73,6 +74,6 @@ export async function updateWarehouse(
  * warehouses hard delete while the other reference entities soft delete.
  */
 export async function deleteWarehouse(req: Request<IdParams>, res: Response): Promise<void> {
-  await warehouseService.remove(req.params.id);
+  await warehouseService.remove(req.params.id, currentUser(req).id);
   res.status(204).end();
 }

@@ -8,77 +8,198 @@
    .module.css and reads these custom properties.
    ────────────────────────────────────────────────────────────────────────── */
 
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
+/* Inter rather than Plus Jakarta Sans: Jakarta ships no basic Cyrillic subset,
+   so every Russian word in the app was silently falling back to a system font.
+   Inter covers Cyrillic fully and was drawn for screens — open apertures, tall
+   x-height, unambiguous digits — which matters for an audience that reads
+   figures all day and is not twenty-two. */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root {
   /* ── ground and ink ─────────────────────────────────────────────────── */
-  --color-bg: #f5f4fb;
-  /* Cards, the sidebar and every input sit on white above the tinted ground. */
+  /* A cool neutral slate instead of lavender: calmer, reads as "business tool". */
+  --color-bg: #f3f5f9;
   --color-surface: #ffffff;
-  --color-text: #1c1b29;
-  /* Three steps of quieter ink, each with its own job. */
-  --color-text-secondary: #4b4860;
-  --color-text-muted: #6b6880;
-  --color-text-subtle: #8b899e;
+  --color-surface-muted: #f8fafc;
+  --color-text: #0f172a;
+  /* Every step of quieter ink still clears WCAG AA (4.5:1) on white — the
+     previous lightest grey was 3.4:1, too faint for a tired or older eye. */
+  --color-text-secondary: #334155;
+  --color-text-muted: #475569;
+  --color-text-subtle: #5b6576;
 
   /* ── accent ─────────────────────────────────────────────────────────── */
-  --color-accent: #5b46e0;
-  --color-accent-hover: #4c39c9;
-  --color-accent-active: #4534b8;
-  /* Tint behind the selected nav item. */
-  --color-accent-soft: #efebfd;
-  --color-accent-selection: #ded6fb;
-  /* The brand mark: the one gradient in the system. */
-  --brand-gradient: linear-gradient(135deg, #6d5aec, #4534b8);
+  /* A steady, trustworthy blue. */
+  --color-accent: #2453d4;
+  --color-accent-hover: #1d46b8;
+  --color-accent-active: #183a9c;
+  --color-accent-soft: #e8efff;
+  --color-accent-selection: #cddcff;
+  --brand-gradient: linear-gradient(140deg, #3b6cf0 0%, #1d3fa6 100%);
 
   /* ── lines ──────────────────────────────────────────────────────────── */
-  /* Card and section edges. */
-  --color-border: #e6e4f0;
-  /* Inputs and secondary buttons, a shade stronger so controls read as controls. */
-  --color-border-strong: #ddd9ec;
-  --color-border-hover: #c9c2ea;
-  /* Between table rows — lighter than the card edge that frames them. */
-  --color-row-divider: #f1f0f7;
-  --color-row-hover: #faf9ff;
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+  --color-border-hover: #94a3b8;
+  --color-row-divider: #edf1f6;
+  --color-row-hover: #f5f8ff;
 
   /* ── status ─────────────────────────────────────────────────────────── */
-  --color-success: #1f9d6b;
-  --color-danger: #e0435b;
-  --color-danger-bg: #fdeaee;
-  --color-danger-text: #b6293f;
-  /* Low stock is a warning, not a failure: amber, and its own card treatment. */
-  --color-warn-text: #a15b12;
-  --color-warn-tag-bg: #fdf1e2;
-  --color-warn-card-bg: #fffaf3;
-  --color-warn-card-border: #f5dfb8;
+  --color-success: #147a50;
+  --color-success-bg: #e6f6ee;
+  --color-danger: #c8323f;
+  --color-danger-bg: #fdecee;
+  --color-danger-bg-strong: #fadadf;
+  --color-danger-border: #f2c2c9;
+  --color-danger-text: #a3222f;
+  --color-warn-text: #8a4b0b;
+  --color-warn-tag-bg: #fdf0dc;
+  --color-warn-card-bg: #fffaf2;
+  --color-warn-card-border: #f3d9a9;
 
-  /* Neutral pill, used for item types. */
-  --color-tag-bg: #f1f0f7;
-  --color-tag-text: #55536b;
+  --color-tag-bg: #eef2f7;
+  --color-tag-text: #334155;
 
   /* ── type ───────────────────────────────────────────────────────────── */
-  /* One family throughout; weight does the work headings used to do. */
-  --font-body: 'Plus Jakarta Sans', -apple-system, system-ui, sans-serif;
+  --font-body: 'Inter', -apple-system, 'Segoe UI', Roboto, system-ui, sans-serif;
   --font-heading: var(--font-body);
+
+  /* A scale with a 13px floor. Nothing a user has to read is smaller. */
+  --text-xs: 13px;
+  --text-sm: 14px;
+  --text-md: 15px;
+  --text-base: 16px;
+  --text-lg: 18px;
 
   /* ── shape ──────────────────────────────────────────────────────────── */
   --radius-sm: 8px;
   --radius-md: 10px;
-  --radius-lg: 16px;
-  --radius-xl: 18px;
+  --radius-lg: 14px;
+  --radius-xl: 16px;
   --radius-2xl: 20px;
   --radius-pill: 999px;
 
+  /* ── sizing ─────────────────────────────────────────────────────────── */
+  /* One comfortable height for every control, on every screen. */
+  --control-height: 44px;
+
   /* ── elevation ──────────────────────────────────────────────────────── */
-  /* Tinted toward the accent's hue rather than neutral black, so shadows sit
-     in the same light as the lavender ground. */
-  --shadow-button: 0 1px 2px rgba(30, 15, 90, 0.2);
-  --shadow-card: 0 20px 60px rgba(20, 10, 60, 0.08);
-  --shadow-dialog: 0 24px 64px rgba(20, 10, 60, 0.25);
-  --backdrop: rgba(24, 18, 45, 0.4);
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --shadow-button: 0 1px 2px rgba(29, 63, 166, 0.25);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 32px rgba(15, 23, 42, 0.08);
+  --shadow-dialog: 0 24px 64px rgba(15, 23, 42, 0.24);
+  --backdrop: rgba(15, 23, 42, 0.45);
+  --focus-ring: 0 0 0 3px rgba(36, 83, 212, 0.28);
+
+  --transition: 140ms ease;
 
   -moz-osx-font-smoothing: grayscale;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Extra tokens the warehouse meters and alert edge use, light theme. */
+:root {
+  --color-warn-strong: #e39a2d;
+  --color-warn-track: #f4e6cf;
+  --color-placeholder: #8792a2;
+
+  /* Charts. The categorical order is fixed (colour follows the metric, never
+     its position); the dark column below is the same hues re-stepped and
+     validated against the dark surface. */
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  --chart-5: #ee7fac;
+  --chart-6: #008a17;
+  --chart-7: #6a4ce2;
+  --chart-8: #ec4647;
+  --chart-other: #9aa3b2;
+  --chart-net: #334155;
+  --chart-grid: #edf1f6;
+  --chart-axis: #cbd5e1;
+  --chart-tick: #5b6576;
+  --chart-cursor: #94a3b8;
+  --chart-aging-1: #84b9f3;
+  --chart-aging-2: #2370cd;
+  --chart-aging-3: #f18a59;
+  --chart-aging-4: #dc3c3d;
+  --surface-glass: rgba(255, 255, 255, 0.78);
+  color-scheme: light;
+}
+
+/* ── dark theme ──────────────────────────────────────────────────────────
+   Chosen, not flipped: each step re-picked against the dark surface so the
+   text still clears 4.5:1 and the accent still reads as the accent. Deep navy
+   rather than black — easier on the eyes over a long working day. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-5: #e24d8b;
+  --chart-6: #0aac23;
+  --chart-7: #9887ef;
+  --chart-8: #eb6263;
+  --chart-other: #6b778c;
+  --chart-net: #c5cfdd;
+  --chart-grid: #233049;
+  --chart-axis: #2f3d59;
+  --chart-tick: #96a3b8;
+  --chart-cursor: #4a5b7c;
+  --chart-aging-1: #6fa8ec;
+  --chart-aging-2: #2f6fd0;
+  --chart-aging-3: #e76624;
+  --chart-aging-4: #eb6263;
+
+  --color-bg: #0b1120;
+  --color-surface: #121a2b;
+  --color-surface-muted: #172136;
+  --color-text: #e8edf6;
+  --color-text-secondary: #c5cfdd;
+  --color-text-muted: #a3afc2;
+  --color-text-subtle: #96a3b8;
+
+  --color-accent: #3f6fe8;
+  --color-accent-hover: #5582f0;
+  --color-accent-active: #93b2ff;
+  --color-accent-soft: #1b2a4f;
+  --color-accent-selection: #2b4280;
+
+  --color-border: #233049;
+  --color-border-strong: #2f3d59;
+  --color-border-hover: #4a5b7c;
+  --color-row-divider: #1b2539;
+  --color-row-hover: #19243b;
+
+  --color-success: #4ad295;
+  --color-success-bg: #0f2c22;
+  --color-danger: #f47280;
+  --color-danger-bg: #361720;
+  --color-danger-bg-strong: #461c27;
+  --color-danger-border: #6a2834;
+  --color-danger-text: #ff9da8;
+  --color-warn-text: #f4b75e;
+  --color-warn-tag-bg: #35270f;
+  --color-warn-card-bg: #1d1910;
+  --color-warn-card-border: #4f3d1a;
+  --color-warn-strong: #e8a540;
+  --color-warn-track: #3a2f1b;
+
+  --color-tag-bg: #1f2a40;
+  --color-tag-text: #c5cfdd;
+  --color-placeholder: #7c889c;
+  --surface-glass: rgba(18, 26, 43, 0.8);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 8px rgba(0, 0, 0, 0.2);
+  --shadow-button: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.35);
+  --shadow-dialog: 0 24px 64px rgba(0, 0, 0, 0.6);
+  --backdrop: rgba(2, 6, 16, 0.65);
+  --focus-ring: 0 0 0 3px rgba(99, 140, 255, 0.45);
 }
 
 /* ── base elements ────────────────────────────────────────────────────── */
@@ -100,11 +221,11 @@ body {
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-body);
-  font-size: 14.5px;
-  line-height: 1.55;
-  /* The webfont starts at 500; asking for 400 would render a synthesised or
-     fallback weight and read lighter than the design everywhere. */
-  font-weight: 500;
+  font-size: var(--text-base);
+  line-height: 1.6;
+  font-weight: 400;
+  /* Digits share one width everywhere, so sums line up down every column. */
+  font-feature-settings: 'tnum' 1, 'cv11' 1;
 }
 
 h1,
@@ -114,32 +235,32 @@ h4,
 h5,
 h6 {
   font-family: var(--font-heading);
-  font-weight: 800;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
   margin: 0 0 8px;
 }
 
 h1 {
-  font-size: 27px;
+  font-size: 30px;
 }
 h2 {
-  font-size: 22px;
+  font-size: 24px;
 }
 h3 {
-  font-size: 19px;
+  font-size: 20px;
 }
 h4 {
-  font-size: 16px;
+  font-size: 18px;
 }
 h5 {
-  font-size: 15px;
+  font-size: 16px;
 }
+/* Small section labels: sentence case at a readable size, not tiny capitals. */
 h6 {
-  font-size: 13px;
+  font-size: var(--text-md);
   font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  letter-spacing: 0;
 }
 
 p {
@@ -165,29 +286,54 @@ img {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 3px solid var(--color-accent);
   outline-offset: 2px;
+  border-radius: 4px;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+/* Some people turn animation off for a reason; respect it everywhere. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
 }
 
 ::selection {
   background: var(--color-accent-selection);
 }
 
+/* Text size is a zoom on the whole app rather than a rewrite of every size:
+   spacing, icons and targets grow with the text, so nothing ends up cramped.
+   The height is divided back out, because zoom multiplies it too. */
 #root {
-  height: 100vh;
-  /* The dynamic unit tracks a phone browser's collapsing toolbars; 100vh is the
-     tallest the viewport ever is, which puts the bottom bar under the chrome. */
-  height: 100dvh;
+  zoom: var(--ui-zoom, 1);
+  height: calc(100vh / var(--ui-zoom, 1));
+  /* The dynamic unit tracks a phone browser's collapsing toolbars. */
+  height: calc(100dvh / var(--ui-zoom, 1));
+}
+
+body {
+  transition: background-color 200ms ease;
 }
 
 @media (max-width: 900px) {
   h1 {
-    font-size: 23px;
+    font-size: 25px;
   }
   h2 {
-    font-size: 20px;
+    font-size: 21px;
   }
   h3 {
-    font-size: 18px;
+    font-size: 19px;
   }
 }

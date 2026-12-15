@@ -40,7 +40,11 @@ function Suppliers() {
   // Who we buy from is purchasing information, and the number is the whole of
   // it — a name without a way to reach it goes nowhere.
   const canSeePhone = auth.canSeePurchasing;
-  const columnCount = 4 + (canSeePhone ? 1 : 0) + (canManage ? 1 : 0);
+  // What was bought, paid and is owed: admins only. «Поставок на» is a sum of
+  // purchase prices and the other two give it back by addition, so all three
+  // go together (the API sends 0 for them to anyone else).
+  const canSeeTotals = auth.canSeePurchasing;
+  const columnCount = 1 + (canSeePhone ? 1 : 0) + (canSeeTotals ? 3 : 0) + (canManage ? 1 : 0);
 
   useEffect(() => {
     void suppliers.load();
@@ -73,11 +77,13 @@ function Suppliers() {
 
       {/* «Долг» is what we owe them — the same word as on the clients page, and
           deliberately so: it is the same quantity seen from the other side. */}
-      <div className={styles.stats}>
-        <StatCard kicker="Долг поставщикам" tone="loan" value={formatMoney(totals.balance)} />
-        <StatCard kicker="Всего оплачено" tone="paid" value={formatMoney(totals.totalPaid)} />
-        <StatCard kicker="Поставок на сумму" value={formatMoney(totals.totalToPay)} />
-      </div>
+      {canSeeTotals && (
+        <div className={styles.stats}>
+          <StatCard kicker="Долг поставщикам" tone="loan" value={formatMoney(totals.balance)} />
+          <StatCard kicker="Всего оплачено" tone="paid" value={formatMoney(totals.totalPaid)} />
+          <StatCard kicker="Поставок на сумму" value={formatMoney(totals.totalToPay)} />
+        </div>
+      )}
 
       {suppliers.error && <FormError>{suppliers.error}</FormError>}
 
@@ -86,9 +92,9 @@ function Suppliers() {
           <tr>
             <Th>Название</Th>
             {canSeePhone && <Th>Телефон</Th>}
-            <Th numeric>Поставок на</Th>
-            <Th numeric>Оплачено</Th>
-            <Th numeric>Долг</Th>
+            {canSeeTotals && <Th numeric>Поставок на</Th>}
+            {canSeeTotals && <Th numeric>Оплачено</Th>}
+            {canSeeTotals && <Th numeric>Долг</Th>}
             {canManage && <ActionsHeader />}
           </tr>
         </thead>
@@ -105,15 +111,19 @@ function Suppliers() {
               >
                 <Td name>{supplier.name}</Td>
                 {canSeePhone && <Td>{supplier.phone}</Td>}
-                <Td numeric>{formatMoney(supplier.totalToPay)}</Td>
-                <Td numeric tone="paid">
-                  {formatMoney(supplier.totalPaid)}
-                </Td>
+                {canSeeTotals && <Td numeric>{formatMoney(supplier.totalToPay)}</Td>}
+                {canSeeTotals && (
+                  <Td numeric tone="paid">
+                    {formatMoney(supplier.totalPaid)}
+                  </Td>
+                )}
                 {/* Not floored at zero: a negative balance means we have
                     overpaid and they owe us, which is worth seeing. */}
-                <Td numeric tone={supplier.balance < 0 ? 'paid' : 'loan'}>
-                  {formatMoney(supplier.balance)}
-                </Td>
+                {canSeeTotals && (
+                  <Td numeric tone={supplier.balance < 0 ? 'paid' : 'loan'}>
+                    {formatMoney(supplier.balance)}
+                  </Td>
+                )}
                 {canManage && (
                   <ActionsCell>
                     <RowActions

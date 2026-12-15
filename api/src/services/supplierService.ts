@@ -3,7 +3,9 @@
  * is in this file; the route and controller layers contain no SQL.
  */
 
-import { query } from '../db/pool.ts';
+import type { PoolClient } from 'pg';
+
+import { query, withTransaction } from '../db/pool.ts';
 import { SUPPLIER_COLUMNS, SUPPLIER_SORT, type Supplier } from '../domain/supplier.ts';
 import { notFound } from '../errors.ts';
 import type {
@@ -11,7 +13,8 @@ import type {
   ListSuppliersQuery,
   UpdateSupplierInput,
 } from '../schemas/suppliers.ts';
-import { deleteOrSoftDelete, type DeleteOutcome } from './deletion.ts';
+import { deletedVerb, recordAudit } from './audit.ts';
+import { deleteOrSoftDeleteIn, type DeleteOutcome } from './deletion.ts';
 import { Bindings, paginate, type ListResult } from './listQuery.ts';
 import { translateUniqueViolation } from './pgErrors.ts';
 
@@ -78,9 +81,26 @@ async function requireById(id: string): Promise<Supplier> {
   return supplier;
 }
 
-export async function create(input: CreateSupplierInput): Promise<Supplier> {
+/**
+ * requireById inside a write's transaction. `lock` holds the row until the
+ * transaction ends, so the `before` the audit log records is the state this
+ * write actually replaced.
+ */
+async function requireByIdIn(tx: PoolClient, id: string, lock = false): Promise<Supplier> {
+  const { rows } = await tx.query<Supplier>(
+    `SELECT ${SUPPLIER_COLUMNS} FROM suppliers s WHERE s.id = $1${lock ? ' FOR UPDATE' : ''}`,
+    [id],
+  );
+  const row = rows[0];
+  if (row === undefined) {
+    throw notFound('Supplier not found');
+  }
+  return row;
+}
+
+async function insertRow(tx: PoolClient, input: CreateSupplierInput): Promise<Supplier> {
   try {
-    const { rows } = await query<Supplier>(
+    const { rows } = await tx.query<Supplier>(
       `INSERT INTO suppliers AS s (code, name, tax_id, phone, email, address, is_active)
             VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING ${SUPPLIER_COLUMNS}`,
@@ -113,7 +133,11 @@ export async function create(input: CreateSupplierInput): Promise<Supplier> {
  * `phone` leaves it untouched -- a distinction `input.phone ?? existing.phone`
  * would destroy.
  */
-export async function update(id: string, input: UpdateSupplierInput): Promise<Supplier> {
+async function updateRow(
+  tx: PoolClient,
+  id: string,
+  input: UpdateSupplierInput,
+): Promise<Supplier> {
   const sets: string[] = [];
   const values: unknown[] = [];
 
@@ -131,13 +155,13 @@ export async function update(id: string, input: UpdateSupplierInput): Promise<Su
   if (input.is_active !== undefined) assign('is_active', input.is_active);
 
   if (sets.length === 0) {
-    return requireById(id);
+    return requireByIdIn(tx, id);
   }
 
   values.push(id);
 
   try {
-    const { rows } = await query<Supplier>(
+    const { rows } = await tx.query<Supplier>(
       `UPDATE suppliers AS s
           SET ${sets.join(', ')}
         WHERE s.id = $${values.length}
@@ -163,7 +187,66 @@ export async function update(id: string, input: UpdateSupplierInput): Promise<Su
  * See deleteOrSoftDelete for why this attempts the delete rather than probing
  * for references first.
  */
-export async function remove(id: string): Promise<DeleteOutcome> {
-  await requireById(id);
-  return deleteOrSoftDelete('suppliers', id);
+export async function remove(id: string, userId: string): Promise<DeleteOutcome> {
+  return withTransaction(async (tx) => {
+    const before = await requireByIdIn(tx, id);
+    const outcome = await deleteOrSoftDeleteIn(tx, 'suppliers', id);
+    // Retiring an already-retired row changed nothing and was logged the
+    // first time.
+    if (outcome !== 'already_deleted') {
+      await recordAudit(tx, {
+        userId,
+        action: 'delete',
+        entity: 'supplier',
+        entityId: id,
+        summary: `Поставщик «${before.name}» ${deletedVerb(outcome)}`,
+        before,
+        meta: { outcome, via: '/api/suppliers' },
+      });
+    }
+    return outcome;
+  });
+}
+
+/* ── writes, each with its audit row ──────────────────────────────────────
+   One transaction per request: the change and its entry in the audit log
+   (src/services/audit.ts) commit together or not at all.
+   ───────────────────────────────────────────────────────────────────────── */
+
+export async function create(input: CreateSupplierInput, userId: string): Promise<Supplier> {
+  return withTransaction(async (tx) => {
+    const created = await insertRow(tx, input);
+    await recordAudit(tx, {
+      userId,
+      action: 'create',
+      entity: 'supplier',
+      entityId: created.id,
+      summary: `Поставщик «${created.name}» создан`,
+      after: created,
+      meta: { via: '/api/suppliers' },
+    });
+    return created;
+  });
+}
+
+export async function update(
+  id: string,
+  input: UpdateSupplierInput,
+  userId: string,
+): Promise<Supplier> {
+  return withTransaction(async (tx) => {
+    const before = await requireByIdIn(tx, id, true);
+    const updated = await updateRow(tx, id, input);
+    await recordAudit(tx, {
+      userId,
+      action: 'update',
+      entity: 'supplier',
+      entityId: id,
+      summary: `Поставщик «${before.name}» изменён`,
+      before,
+      after: updated,
+      meta: { via: '/api/suppliers' },
+    });
+    return updated;
+  });
 }

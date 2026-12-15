@@ -4,10 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 const STORAGE_KEY = 'milliy-guruch:sidebar-width';
 
 /** Narrow enough to still fit the longest nav label without clipping. */
-export const SIDEBAR_MIN = 190;
+export const SIDEBAR_MIN = 220;
 export const SIDEBAR_MAX = 420;
 /** The width the design specifies; the handle only departs from it on request. */
-export const SIDEBAR_DEFAULT = 232;
+export const SIDEBAR_DEFAULT = 264;
 
 /** How far one arrow-key press moves the edge. */
 const STEP = 16;

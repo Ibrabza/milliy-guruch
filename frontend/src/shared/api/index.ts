@@ -62,3 +62,9 @@ export type { HealthStatus } from './health.service.ts';
 
 export { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './pagination.ts';
 export type { ListMeta, ListParams, Paginated } from './pagination.ts';
+
+export { statsService } from './stats.service.ts';
+export type * from './stats.service.ts';
+
+export { auditService, AUDIT_ACTIONS, AUDIT_ENTITIES } from './audit.service.ts';
+export type * from './audit.service.ts';

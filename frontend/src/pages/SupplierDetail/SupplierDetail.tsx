@@ -30,6 +30,7 @@ function SupplierDetail() {
   const [deletingPayment, setDeletingPayment] = useState<SupplierPaymentDetail | null>(null);
 
   const canManage = auth.isRoot;
+  /** Admins only: the supplier's phone, what each delivery cost, and the totals. */
   const canSeePhone = auth.canSeePurchasing;
   const backToSuppliers = () => void navigate(routes.suppliers);
 
@@ -89,26 +90,30 @@ function SupplierDetail() {
         }
       />
 
-      <div className={styles.stats}>
-        <StatCard
-          kicker="Долг"
-          tone={supplier.balance < 0 ? 'paid' : 'loan'}
-          value={formatMoney(supplier.balance)}
-        />
-        <StatCard kicker="Оплачено" tone="paid" value={formatMoney(supplier.totalPaid)} />
-        <StatCard kicker="Поставок на" value={formatMoney(supplier.totalToPay)} />
-      </div>
+      {canSeePhone && (
+        <div className={styles.stats}>
+          <StatCard
+            kicker="Долг"
+            tone={supplier.balance < 0 ? 'paid' : 'loan'}
+            value={formatMoney(supplier.balance)}
+          />
+          <StatCard kicker="Оплачено" tone="paid" value={formatMoney(supplier.totalPaid)} />
+          <StatCard kicker="Поставок на" value={formatMoney(supplier.totalToPay)} />
+        </div>
+      )}
 
       {/* An overpayment is a real state, not an error, but it is unusual enough
           that the page should say so rather than leave a minus sign to carry it. */}
-      {supplier.balance < 0 && (
+      {canSeePhone && supplier.balance < 0 && (
         <p className={styles.overpaid} role="status">
           Переплата {formatMoney(Math.abs(supplier.balance))} — поставщик должен нам.
         </p>
       )}
 
-      <SectionTitle>Поставки</SectionTitle>
-      {incomes.length === 0 ? (
+      {/* Admins only, like the delivery history on an item: each row is a
+          purchase price, and the API sends 0 in its place to everyone else. */}
+      {canSeePhone && <SectionTitle>Поставки</SectionTitle>}
+      {!canSeePhone ? null : incomes.length === 0 ? (
         <p className={styles.empty}>Поставок пока нет.</p>
       ) : (
         <Table className={styles.deliveries}>

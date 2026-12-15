@@ -24,7 +24,7 @@ interface IdParams extends ParamsDictionary {
  * defaulting to some system id would silently detach the row from the person
  * responsible for it.
  */
-function actorId(req: Request): string {
+function actorId(req: Request<any, any, any, any>): string {
   if (!req.user) throw unauthorized();
   return req.user.id;
 }
@@ -70,11 +70,11 @@ export async function updateExpense(
   req: Request<IdParams, unknown, UpdateExpenseInput>,
   res: Response,
 ): Promise<void> {
-  res.json({ expense: await expenseService.update(req.params.id, req.body) });
+  res.json({ expense: await expenseService.update(req.params.id, req.body, actorId(req)) });
 }
 
 /** DELETE /api/expenses/:id */
 export async function deleteExpense(req: Request<IdParams>, res: Response): Promise<void> {
-  await expenseService.remove(req.params.id);
+  await expenseService.remove(req.params.id, actorId(req));
   res.status(204).end();
 }
