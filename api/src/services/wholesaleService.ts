@@ -1012,11 +1012,36 @@ async function postCorrection(
     deltas: Map<string, Decimal>;
   },
 ): Promise<void> {
-  const changes = [...args.deltas]
+  let changes = [...args.deltas]
     .map(([productId, delta]) => ({ productId, delta }))
     .filter(({ delta }) => !delta.isZero());
 
   if (changes.length === 0) return;
+
+  // A product deleted from the catalogue (deletion.ts retires it) is out of the
+  // stock ledger: assertProductsExist refuses to move it. Stock coming *back*
+  // to one -- deleting or shrinking a sale of an item that has since been
+  // deleted -- has nowhere to go, and refusing would make the sale impossible
+  // to delete at all (a bare 500 before this). So those lines are skipped: the
+  // goods stay written off with the retired product, and the money side of the
+  // correction (the client's debt) goes ahead. Stock *leaving* a retired
+  // product is a different matter -- it would mean selling or withdrawing
+  // something that no longer exists -- and is refused with a readable error.
+  const retired = await tx.query<{ id: string; name: string }>(
+    `SELECT id, name FROM products WHERE id = ANY($1::bigint[]) AND deleted_at IS NOT NULL`,
+    [changes.map(({ productId }) => productId)],
+  );
+  if (retired.rows.length > 0) {
+    const names = new Map(retired.rows.map((row) => [String(row.id), row.name]));
+    for (const { productId, delta } of changes) {
+      const name = names.get(productId);
+      if (name !== undefined && delta.isNegative()) {
+        throw conflict(`Товар «${name}» удалён, его остаток нельзя изменить`, 'items');
+      }
+    }
+    changes = changes.filter(({ productId }) => !names.has(productId));
+    if (changes.length === 0) return;
+  }
 
   // The balance as it stands *now*, captured before anything moves: it is what
   // inventory_adjustment_lines.system_quantity means, and what makes the

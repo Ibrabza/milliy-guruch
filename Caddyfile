@@ -1,3 +1,10 @@
+{
+    # Browsers send no server name (SNI) when the address is a bare IP, so
+    # Caddy cannot pick a certificate and aborts the handshake ("internal
+    # error"). This names the one to use in that case: the IP's own.
+    default_sni 57.129.23.77
+}
+
 milliy-guruch.uz, www.milliy-guruch.uz {
     handle /api/* {
         reverse_proxy api:3000
@@ -5,4 +12,26 @@ milliy-guruch.uz, www.milliy-guruch.uz {
     handle {
         reverse_proxy frontend:80
     }
+}
+
+# The server's public IP, until (or alongside) the domain. A public certificate
+# cannot be issued for a bare IP, so Caddy signs its own: browsers warn once per
+# device ("connection is not private" → Advanced → Proceed), then it works.
+# HTTPS, not plain HTTP, because the API only sends the session cookie over
+# HTTPS in production -- over http:// nobody would stay signed in, and the
+# password would cross the internet unencrypted.
+https://57.129.23.77 {
+    tls internal
+    handle /api/* {
+        reverse_proxy api:3000
+    }
+    handle {
+        reverse_proxy frontend:80
+    }
+}
+
+# Plain http://IP goes to the HTTPS address above instead of to Caddy's default
+# redirect, which would otherwise land on a host it has no certificate for.
+http://57.129.23.77 {
+    redir https://57.129.23.77{uri} permanent
 }

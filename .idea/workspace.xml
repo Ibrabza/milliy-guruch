@@ -6,79 +6,8 @@
   <component name="ChangeListManager">
     <list default="true" id="8c2ff80a-0eaf-4242-be24-2113c997e3c2" name="Changes" comment="">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/docs/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/api/docs/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/controllers/customerController.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/controllers/customerController.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/controllers/expenseController.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/controllers/expenseController.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/controllers/productController.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/controllers/productController.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/controllers/settingsController.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/controllers/settingsController.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/controllers/staffController.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/controllers/staffController.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/controllers/supplierController.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/controllers/supplierController.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/controllers/warehouseController.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/controllers/warehouseController.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/controllers/wholesaleController.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/controllers/wholesaleController.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/routes/index.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/routes/index.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/services/clientImportService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/services/clientImportService.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/services/customerService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/services/customerService.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/services/deletion.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/services/deletion.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/services/expenseService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/services/expenseService.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/services/productService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/services/productService.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/services/salesImportService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/services/salesImportService.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/services/settingsService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/services/settingsService.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/services/staffService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/services/staffService.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/services/supplierImportService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/services/supplierImportService.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/services/supplierService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/services/supplierService.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/src/services/warehouseService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/services/warehouseService.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Caddyfile" beforeDir="false" afterPath="$PROJECT_DIR$/Caddyfile" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/api/src/services/wholesaleService.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/src/services/wholesaleService.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/api/tests/resetTables.ts" beforeDir="false" afterPath="$PROJECT_DIR$/api/tests/resetTables.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/package.json" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/package.json" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/App.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/App.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/features/ClientReportDialog/ClientReportDialog.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/features/ClientReportDialog/ClientReportDialog.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/features/ConfirmDeleteDialog/ConfirmDeleteDialog.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/features/ConfirmDeleteDialog/ConfirmDeleteDialog.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/features/EditIncomeDialog/EditIncomeDialog.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/features/EditIncomeDialog/EditIncomeDialog.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/features/EditItemDialog/EditItemDialog.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/features/EditItemDialog/EditItemDialog.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/features/EditSaleDialog/EditSaleDialog.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/features/EditSaleDialog/EditSaleDialog.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/features/ImportDialog/ImportDialog.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/features/ImportDialog/ImportDialog.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/index.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/index.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/main.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/main.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/AddIncome/AddIncome.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/AddIncome/AddIncome.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/AppLayout/AppLayout.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/AppLayout/AppLayout.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/AppLayout/AppLayout.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/AppLayout/AppLayout.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/AppLayout/useSidebarWidth.ts" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/AppLayout/useSidebarWidth.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/ClientDetail/ClientDetail.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/ClientDetail/ClientDetail.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/Clients/Clients.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/Clients/Clients.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/ItemDetail/ItemDetail.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/ItemDetail/ItemDetail.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/Login/AuthLoading.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/Login/AuthLoading.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/Login/Login.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/Login/Login.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/Login/Login.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/Login/Login.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/NewSale/NewSale.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/NewSale/NewSale.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/NewSale/NewSale.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/NewSale/NewSale.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/PaySupplier/PaySupplier.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/PaySupplier/PaySupplier.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/PaySupplier/PaySupplier.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/PaySupplier/PaySupplier.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/RecordPayment/RecordPayment.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/RecordPayment/RecordPayment.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/SaleDetail/SaleDetail.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/SaleDetail/SaleDetail.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/SupplierDetail/SupplierDetail.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/SupplierDetail/SupplierDetail.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/SupplierDetail/SupplierDetail.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/SupplierDetail/SupplierDetail.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/Suppliers/Suppliers.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/Suppliers/Suppliers.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/Warehouse/Warehouse.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/Warehouse/Warehouse.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/pages/Warehouse/Warehouse.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/pages/Warehouse/Warehouse.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/shared/api/index.ts" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/api/index.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/shared/lib/format.ts" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/lib/format.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/shared/lib/routes.ts" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/lib/routes.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/shared/ui/Button/Button.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/ui/Button/Button.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/shared/ui/Card/Card.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/ui/Card/Card.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/shared/ui/Dialog/Dialog.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/ui/Dialog/Dialog.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/shared/ui/Field/Field.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/ui/Field/Field.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/shared/ui/FormError/FormError.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/ui/FormError/FormError.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/shared/ui/PageHeader/PageHeader.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/ui/PageHeader/PageHeader.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/shared/ui/Pagination/Pagination.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/ui/Pagination/Pagination.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/shared/ui/RowActions/RowActions.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/ui/RowActions/RowActions.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/shared/ui/RowActions/RowActions.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/ui/RowActions/RowActions.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/shared/ui/StatCard/StatCard.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/ui/StatCard/StatCard.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/shared/ui/StatCard/StatCard.tsx" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/ui/StatCard/StatCard.tsx" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/shared/ui/Table/Table.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/ui/Table/Table.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/shared/ui/Tag/Tag.module.css" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/shared/ui/Tag/Tag.module.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/src/stores/RootStore.ts" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/src/stores/RootStore.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/vite.config.ts" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/vite.config.ts" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/frontend/yarn.lock" beforeDir="false" afterPath="$PROJECT_DIR$/frontend/yarn.lock" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -181,7 +110,7 @@
       <workItem from="1785656861540" duration="15589000" />
       <workItem from="1785874333179" duration="46573000" />
       <workItem from="1791283623217" duration="14000" />
-      <workItem from="1796837669374" duration="11141000" />
+      <workItem from="1796837669374" duration="14995000" />
     </task>
     <servers />
   </component>
